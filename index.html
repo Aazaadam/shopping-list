@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Shopping">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
+<title>Shopping list</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main id="app">
+  <section id="main-view">
+    <header class="top">
+      <div class="title-row">
+        <h1>Shopping list</h1>
+        <button class="pill-btn" id="history-btn" aria-label="Open history"><span data-icon="chart"></span>History</button>
+      </div>
+      <div class="sub" id="count"></div>
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tab-buy">To buy</button>
+        <button role="tab" id="tab-all">All</button>
+      </div>
+    </header>
+    <div id="list" class="list"></div>
+    <footer class="bottom-bar" id="bottom-bar">
+      <div class="bar">
+        <div class="search-field">
+          <span data-icon="search" class="muted"></span>
+          <input id="search" type="text" inputmode="search" enterkeyhint="go" placeholder="Search or add" aria-label="Search or add a product" autocomplete="off" autocorrect="off">
+          <button class="clear" id="search-clear" aria-label="Clear search"><span data-icon="x"></span></button>
+        </div>
+        <button class="round-add" id="add-btn" aria-label="Add product"><span data-icon="plus"></span></button>
+      </div>
+      <div class="err" id="add-err"></div>
+    </footer>
+  </section>
+
+  <section id="history-view" hidden></section>
+</main>
+<div id="overlay-root"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

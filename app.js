@@ -1,0 +1,756 @@
+'use strict';
+
+/* ---------- Icons (inline SVG, no internet needed) ---------- */
+const ICONS = {
+  chart: '<path d="M4 20V11M10 20V5M16 20v-7M3 20h18"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  chevL: '<path d="M15 5l-7 7 7 7"/>',
+  chevR: '<path d="M9 5l7 7-7 7"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  cartPlus: '<circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2l2.4 11h11l2-8H6.4M13 7.5v5M10.5 10h5"/>',
+  apple: '<path d="M12 7.5c-2.2-1.8-7-1.2-7 4 0 4.8 3.3 8.5 5 8.5.9 0 1.3-.5 2-.5s1.1.5 2 .5c1.7 0 5-3.7 5-8.5 0-5.2-4.8-5.8-7-4zM12 7.5c0-2 1-3.8 3-4.3"/>',
+  fish: '<path d="M3 12c3.2-5 10-6 15 0-5 6-11.8 5-15 0zM18 12l3-3v6z"/><circle cx="7.5" cy="11" r=".6" fill="currentColor"/>',
+  egg: '<path d="M12 3C8 3 5 10 5 14a7 7 0 0014 0c0-4-3-11-7-11z"/>',
+  bread: '<path d="M5.5 11A3.8 3.8 0 014 4C6.5 2.5 17.5 2.5 20 4a3.8 3.8 0 01-1.5 7V20h-13z"/>',
+  box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>',
+  snow: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/>',
+  cup: '<path d="M5 8h11v6a5 5 0 01-5 5h-1a5 5 0 01-5-5zM16 10h1.5a2 2 0 010 4H16M8.5 3v2.5M12.5 3v2.5"/>',
+  cookie: '<circle cx="12" cy="12" r="9"/><circle cx="9" cy="9" r=".9" fill="currentColor"/><circle cx="14.5" cy="10" r=".9" fill="currentColor"/><circle cx="10" cy="14.5" r=".9" fill="currentColor"/><circle cx="15" cy="15" r=".9" fill="currentColor"/>',
+  spray: '<path d="M8 10h6v11H8zM9 10V7h4v3M13 6h3M17.5 4l2-1M17.5 6h2.5M17.5 8l2 1"/>',
+  care: '<path d="M12 20s-7-4.5-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.5-7 10-7 10zM12 10v5M9.5 12.5h5"/>',
+  bowl: '<path d="M3 11h18a9 9 0 01-18 0zM8 7.5c0-1 1-1 1-2.5M12 7.5c0-1 1-1 1-2.5M16 7.5c0-1 1-1 1-2.5"/>',
+  basket: '<path d="M3 10h18l-2 10H5zM7.5 10l4-6M16.5 10l-4-6"/>',
+  tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
+  dots: '<circle cx="6" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18" cy="12" r="1.4" fill="currentColor"/>',
+  cartCheck: '<circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2l2.4 11h11l2-8H6.4M10.5 10l2 2 3.5-3.5"/>',
+};
+function icon(name) {
+  return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
+}
+function fillIcons(root) {
+  root.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
+}
+
+/* ---------- Store logos (simple stand-ins, swap for real logo images later) ---------- */
+const FLAG_NL = '<span class="flag"><i style="background:#AE1C28"></i><i style="background:#fff"></i><i style="background:#21468B"></i></span>';
+const FLAG_DE = '<span class="flag"><i style="background:#000"></i><i style="background:#DD0000"></i><i style="background:#FFCE00"></i></span>';
+const LIDL = '<span style="width:34px;height:34px;border-radius:50%;background:#FFF000;border:2px solid #E60A14;display:flex;align-items:center;justify-content:center;font:italic 700 12px Arial,sans-serif;color:#0050AA;">Lidl</span>';
+const ALDI_STRIPES = '<span style="display:flex;gap:2px;"><i style="width:4px;height:13px;background:#00B4DC;display:block;transform:skewX(-20deg)"></i><i style="width:4px;height:13px;background:#00B4DC;display:block;transform:skewX(-20deg)"></i><i style="width:4px;height:13px;background:#F07D00;display:block;transform:skewX(-20deg)"></i></span>';
+const LOGO_HTML = {
+  'lidl-nl': ['#0050AA', LIDL + FLAG_NL],
+  'lidl-de': ['#0050AA', LIDL + FLAG_DE],
+  'ah': ['#00A0E2', '<span style="font:700 22px Arial,sans-serif;color:#fff;letter-spacing:-1px;">ah</span>'],
+  'jumbo': ['#FFD500', '<span style="font:800 12px Arial,sans-serif;color:#000;">Jumbo</span>'],
+  'aldi-nl': ['#00005F', '<span style="display:flex;flex-direction:column;align-items:center;gap:2px;">' + ALDI_STRIPES + '<span style="font:800 10px Arial,sans-serif;color:#fff;">ALDI</span></span>' + FLAG_NL],
+  'kruidvat': ['#E4002B', '<span style="font:800 9px Arial,sans-serif;color:#fff;">Kruidvat</span>'],
+  'etos': ['#00205B', '<span style="font:700 15px Arial,sans-serif;color:#fff;">etos</span>'],
+  'dm-de': ['#ffffff', '<span style="display:flex;flex-direction:column;align-items:center;"><span style="font:800 18px Arial,sans-serif;color:#002D72;line-height:17px;">dm</span><span style="width:24px;height:6px;border-bottom:2.5px solid #F7A600;border-radius:0 0 50% 50%;margin-top:-1px;"></span></span>' + FLAG_DE],
+  'amazon': ['#232F3E', '<span style="display:flex;flex-direction:column;align-items:center;"><span style="font:700 12px Arial,sans-serif;color:#fff;margin-top:4px;">amazon</span><span style="width:28px;height:7px;border-bottom:2px solid #FF9900;border-radius:0 0 50% 50%;margin-top:-3px;"></span></span>'],
+  'other': ['var(--bg2)', '<span style="display:flex;flex-direction:column;align-items:center;color:var(--text2);font-size:20px;">' + icon('dots') + '<span style="font:11px -apple-system,sans-serif;margin-top:-3px;">Other</span></span>'],
+};
+function logo(storeId, small) {
+  const l = LOGO_HTML[storeId] || LOGO_HTML.other;
+  const border = storeId === 'dm-de' ? 'box-shadow:inset 0 0 0 0.5px #ccc;' : '';
+  return '<span class="logo' + (small ? ' sm' : '') + '" style="background:' + l[0] + ';' + border + '">' + l[1] + '</span>';
+}
+const storeName = id => (STORES.find(s => s.id === id) || { name: 'Other store' }).name;
+
+/* ---------- Helpers ---------- */
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const fmtNum = v => String(Math.round(v * 1000) / 1000);
+const eur = v => '€' + v.toFixed(2).replace('.', ',');
+const eur0 = v => '€' + Math.round(v);
+const parseNum = t => { const v = parseFloat(String(t).trim().replace(',', '.')); return isFinite(v) ? v : NaN; };
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// Sentence case: only the first letter capital. Short words typed in capitals (D, AH, XL) stay.
+function tidy(s) {
+  s = String(s || '').trim().replace(/\s+/g, ' ');
+  if (!s) return '';
+  const allCaps = s === s.toUpperCase() && /[A-Z]/.test(s);
+  return s.split(' ').map((w, i) => {
+    const keep = !allCaps && w.length <= 3 && /[A-Z]/.test(w) && w === w.toUpperCase();
+    let x = keep ? w : w.toLowerCase();
+    if (i === 0) x = x.charAt(0).toUpperCase() + x.slice(1);
+    return x;
+  }).join(' ');
+}
+function amountLabel(c, s, u) {
+  const size = s ? fmtNum(s) + ' ' + u : '';
+  if (!size) return '×' + c;
+  return c === 1 ? size : c + ' × ' + size;
+}
+function todayISO() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+/* ---------- State (saved on the phone) ---------- */
+const KEY = 'shopping-list-v1';
+let state;
+
+// A fresh install starts with the categories only. Products come from your Google Sheet (or you add them).
+function emptyState() {
+  return { version: 1, cats: CATEGORIES.map(c => ({ ...c })), items: [], store: 'lidl-nl', log: [], nextId: 1, updatedAt: 0 };
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) { state = normalize(JSON.parse(raw)); return; }
+  } catch (e) { /* fall through */ }
+  state = emptyState();
+  writeLocal();
+}
+function writeLocal() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ }
+}
+function save() {
+  state.updatedAt = Date.now();
+  writeLocal();
+  schedulePush();
+}
+
+// Makes data coming back from the sheet (or an older version) safe to use.
+function normalize(s) {
+  const num = (v, d) => { const n = parseFloat(v); return isFinite(n) ? n : d; };
+  const bool = v => v === true || v === 'TRUE' || v === 'true' || v === 1;
+  const out = emptyState();
+  if (Array.isArray(s.cats) && s.cats.length) {
+    out.cats = s.cats.filter(c => c && c.id).map(c => ({ id: String(c.id), name: String(c.name || c.id), icon: String(c.icon || 'tag'), col: String(c.col || 's0') }));
+    if (!out.cats.some(c => c.id === 'other')) out.cats.push({ id: 'other', name: 'Other', icon: 'basket', col: 's0' });
+  }
+  out.items = (s.items || []).filter(i => i && i.name).map(i => ({
+    id: num(i.id, 0), name: String(i.name), cat: String(i.cat || 'other'), k: num(i.k, 0), listed: bool(i.listed),
+    c: Math.max(1, Math.round(num(i.c, 1))), s: (i.s === '' || i.s == null) ? null : num(i.s, null), u: i.s === '' || i.s == null ? '' : String(i.u || ''),
+  }));
+  out.log = (s.log || []).filter(r => r && r.date).map(r => ({
+    id: num(r.id, 0), date: String(r.date).slice(0, 10), store: String(r.store || 'other'), itemId: num(r.itemId, 0),
+    name: String(r.name || ''), cat: String(r.cat || 'other'), count: Math.max(1, Math.round(num(r.count, 1))),
+    size: (r.size === '' || r.size == null) ? null : num(r.size, null), unit: String(r.unit || ''), price: num(r.price, 0),
+  }));
+  out.store = STORES.some(x => x.id === s.store) ? s.store : 'lidl-nl';
+  const maxId = Math.max(0, ...out.items.map(i => i.id), ...out.log.map(r => r.id), ...out.cats.map(c => parseInt(String(c.id).replace(/^c/, ''), 10) || 0));
+  out.nextId = Math.max(num(s.nextId, 1), maxId + 1);
+  out.updatedAt = num(s.updatedAt, 0);
+  return out;
+}
+
+/* ---------- Google Sheet sync ---------- */
+// The sheet link is a private Apps Script address. It is kept only on this phone, never in the public code.
+const SHEET_KEY = 'shopping-list-sheet-url';
+let sheetUrl = localStorage.getItem(SHEET_KEY) || '';
+let syncStatus = sheetUrl ? 'idle' : 'off';
+let pushTimer = null;
+
+function schedulePush() {
+  if (!sheetUrl) return;
+  syncStatus = 'pending';
+  updateSyncLabel();
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(pushNow, 1200);
+}
+async function pushNow() {
+  if (!sheetUrl) return;
+  if (!navigator.onLine) { syncStatus = 'pending'; updateSyncLabel(); return; }
+  try {
+    // A plain-text body keeps this a "simple" request, which Apps Script accepts from any site.
+    const res = await fetch(sheetUrl, { method: 'POST', body: JSON.stringify({ action: 'save', state }) });
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || 'save failed');
+    syncStatus = 'ok';
+  } catch (e) {
+    syncStatus = 'error';
+  }
+  updateSyncLabel();
+}
+async function pullFrom(url) {
+  const res = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=load');
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.error || 'load failed');
+  return normalize(j.state || {});
+}
+// Decide which copy wins: an empty phone always takes the sheet; otherwise the newer one wins.
+function adoptOrPush(remote) {
+  const localEmpty = !state.items.length && !state.log.length;
+  const remoteEmpty = !remote.items.length && !remote.log.length;
+  if (localEmpty && !remoteEmpty) { state = remote; writeLocal(); refreshViews(); return; }
+  if (remoteEmpty && !localEmpty) { pushNow(); return; }
+  if (remote.updatedAt > state.updatedAt) { state = remote; writeLocal(); refreshViews(); }
+  else if (state.updatedAt > remote.updatedAt) pushNow();
+}
+async function syncNow() {
+  if (!sheetUrl || !navigator.onLine) return;
+  try {
+    const remote = await pullFrom(sheetUrl);
+    if (syncStatus !== 'pending') { adoptOrPush(remote); }
+    else pushNow();
+    if (syncStatus !== 'error') syncStatus = 'ok';
+  } catch (e) {
+    syncStatus = 'error';
+  }
+  updateSyncLabel();
+}
+function syncText() {
+  if (syncStatus === 'off') return 'Not connected. Your list is only saved on this phone.';
+  if (syncStatus === 'pending') return 'Saving to your Google Sheet…';
+  if (syncStatus === 'error') return 'Couldn\'t reach your Google Sheet. It will try again.';
+  return 'Saved to your Google Sheet.';
+}
+function updateSyncLabel() {
+  const el = $('sync-status');
+  if (el) el.textContent = syncText();
+}
+function refreshViews() {
+  render();
+  if (!$('history-view').hidden) renderHistory();
+}
+
+function sheetPopup() {
+  const ov = openPopup(
+    '<div class="pop-title">Google Sheet</div>' +
+    '<div class="pop-text" style="text-align:left;margin-bottom:6px;">Paste the web app link from your sheet\'s Apps Script. It starts with https://script.google.com/</div>' +
+    '<input class="field url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+    '<div class="perr"></div>' +
+    '<div class="btns"><button class="btn cancel">Cancel</button><button class="btn primary ok">Connect</button></div>' +
+    (sheetUrl ? '<button class="btn" style="width:100%;margin-top:8px;color:var(--red);" id="sheet-off">Disconnect</button>' : ''));
+  const url = ov.querySelector('.url'), err = ov.querySelector('.perr'), ok = ov.querySelector('.ok');
+  url.value = sheetUrl;
+  setTimeout(() => url.focus(), 50);
+  url.oninput = () => { err.textContent = ''; };
+  ov.querySelector('.cancel').onclick = closeTop;
+  ok.onclick = async () => {
+    const u = url.value.trim();
+    if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(u)) { err.textContent = 'That doesn\'t look like an Apps Script link.'; return; }
+    ok.textContent = 'Connecting…';
+    ok.disabled = true;
+    try {
+      const remote = await pullFrom(u);
+      sheetUrl = u;
+      localStorage.setItem(SHEET_KEY, u);
+      syncStatus = 'ok';
+      closeTop();
+      adoptOrPush(remote);
+      updateSyncLabel();
+    } catch (e) {
+      err.textContent = 'Couldn\'t reach the sheet. Check the link and that the script is deployed for "Anyone".';
+      ok.textContent = 'Connect';
+      ok.disabled = false;
+    }
+  };
+  const off = ov.querySelector('#sheet-off');
+  if (off) off.onclick = () => {
+    sheetUrl = '';
+    localStorage.removeItem(SHEET_KEY);
+    syncStatus = 'off';
+    closeTop();
+    refreshViews();
+  };
+}
+
+const catById = id => state.cats.find(c => c.id === id) || state.cats[state.cats.length - 1];
+const itemById = id => state.items.find(i => i.id === id);
+const byPopularity = (a, b) => (b.k - a.k) || a.name.localeCompare(b.name);
+const nameTaken = (name, except) => state.items.some(i => i !== except && i.name.toLowerCase() === name.toLowerCase());
+
+/* ---------- Main view ---------- */
+let view = 'buy';
+let query = '';
+const fading = new Set();
+
+function render() {
+  $('tab-buy').classList.toggle('on', view === 'buy');
+  $('tab-all').classList.toggle('on', view === 'all');
+  $('bottom-bar').hidden = view !== 'all';
+  $('search-clear').classList.toggle('show', !!query);
+  const need = state.items.filter(i => i.listed).length;
+  $('count').textContent = need ? need + (need === 1 ? ' item' : ' items') + ' to buy' : 'Nothing to buy';
+  const L = $('list');
+  L.innerHTML = '';
+  if (view === 'buy') renderBuy(L); else renderAll(L);
+}
+
+function renderBuy(L) {
+  let any = false;
+  state.cats.forEach(cat => {
+    const rows = state.items.filter(i => i.cat === cat.id && (i.listed || fading.has(i.id))).sort(byPopularity);
+    if (!rows.length) return;
+    any = true;
+    const h = document.createElement('div');
+    h.className = 'sec';
+    h.innerHTML = icon(cat.icon) + esc(cat.name);
+    L.appendChild(h);
+    rows.forEach(it => L.appendChild(buyRow(it)));
+  });
+  if (!any) {
+    L.innerHTML = '<div class="empty">' + icon('cartCheck') + '<div class="big">All done</div><div>Add products from the All tab.</div></div>';
+  }
+}
+
+function buyRow(it) {
+  const done = !it.listed;
+  const r = document.createElement('div');
+  r.className = 'row' + (done ? ' done' : '');
+  r.innerHTML = '<button class="ck" role="checkbox" aria-checked="' + done + '" aria-label="Got ' + esc(it.name) + '">' + (done ? icon('check') : '') + '</button>' +
+    '<span class="nm">' + esc(it.name) + '</span>' +
+    '<button class="amt" aria-label="Change amount">' + amountLabel(it.c, it.s, it.u) + '</button>';
+  r.querySelector('.ck').onclick = () => { if (it.listed) gotPopup(it); };
+  r.querySelector('.amt').onclick = () => { if (it.listed) needPopup(it, false); };
+  return r;
+}
+
+function matchesQuery(it) {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return it.name.toLowerCase().includes(q) || catById(it.cat).name.toLowerCase().includes(q);
+}
+
+function renderAll(L) {
+  if (!state.items.length && !query.trim()) {
+    L.innerHTML = '<div class="empty"><div class="big">No products yet</div><div>Connect your Google Sheet to load your list, or type a product below.</div>' +
+      '<button class="btn primary" id="connect-empty" style="max-width:220px;margin:16px auto 0;display:block;">Connect Google Sheet</button></div>';
+    $('connect-empty').onclick = sheetPopup;
+    return;
+  }
+  const rows = state.items.filter(matchesQuery).sort(byPopularity);
+  rows.forEach(it => L.appendChild(allRow(it)));
+  if (query.trim() && !rows.length) {
+    const m = document.createElement('div');
+    m.className = 'empty';
+    m.textContent = 'No products match. Tap + to add "' + tidy(query) + '".';
+    L.appendChild(m);
+  }
+}
+
+function allRow(it) {
+  const w = document.createElement('div');
+  w.className = 'sw';
+  if (it.listed) {
+    // Already on the To buy list: greyed out and locked.
+    w.innerHTML = '<div class="fg listed" aria-label="' + esc(it.name) + ', on your To buy list"><span class="nm">' + esc(it.name) + '</span><span class="amt">' + amountLabel(it.c, it.s, it.u) + '</span></div>';
+    return w;
+  }
+  w.innerHTML = '<div class="sw-bg del">' + icon('trash') + 'Delete</div>' +
+    '<div class="sw-bg need">Need it' + icon('cartPlus') + '</div>' +
+    '<div class="fg" tabindex="0" aria-label="' + esc(it.name) + '. Swipe left to add to list, swipe right to delete, double tap to rename"><span class="nm">' + esc(it.name) + '</span></div>';
+  const fg = w.querySelector('.fg'), bgDel = w.querySelector('.del'), bgNeed = w.querySelector('.need');
+  let x0 = null, y0 = 0, dx = 0, moved = false, lastTap = 0;
+  const reset = () => {
+    fg.style.transition = 'transform .2s';
+    fg.style.transform = 'translateX(0)';
+    setTimeout(() => { bgDel.style.opacity = 0; bgNeed.style.opacity = 0; }, 200);
+  };
+  fg.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = 0; moved = false; fg.style.transition = 'none'; });
+  fg.addEventListener('pointermove', e => {
+    if (x0 === null) return;
+    dx = e.clientX - x0;
+    if (!moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - y0)) {
+      moved = true;
+      try { fg.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+    }
+    if (moved) {
+      fg.style.transform = 'translateX(' + dx + 'px)';
+      bgDel.style.opacity = dx > 0 ? 1 : 0;
+      bgNeed.style.opacity = dx < 0 ? 1 : 0;
+    }
+  });
+  fg.addEventListener('pointerup', () => {
+    if (x0 === null) return;
+    const W = fg.offsetWidth;
+    x0 = null;
+    reset();
+    if (moved) {
+      if (dx < -W * 0.4) needPopup(it, false);
+      else if (dx > W * 0.4) deletePopup(it);
+    } else {
+      const now = Date.now();
+      if (now - lastTap < 350) { lastTap = 0; renamePopup(it); } else lastTap = now;
+    }
+  });
+  fg.addEventListener('pointercancel', () => { x0 = null; reset(); });
+  fg.addEventListener('keydown', e => {
+    if (e.key === 'Enter') needPopup(it, false);
+    if (e.key === 'Delete') deletePopup(it);
+    if (e.key === 'F2') renamePopup(it);
+  });
+  return w;
+}
+
+/* ---------- Pop-ups ---------- */
+let popupStack = [];
+function openPopup(html, onClose) {
+  const ov = document.createElement('div');
+  ov.className = 'ov';
+  ov.innerHTML = '<div class="pop" role="dialog">' + html + '</div>';
+  ov.addEventListener('click', e => { if (e.target === ov) closeTop(); });
+  $('overlay-root').appendChild(ov);
+  popupStack.push({ ov, onClose });
+  return ov;
+}
+function closeTop() {
+  const p = popupStack.pop();
+  if (p) { p.ov.remove(); if (p.onClose) p.onClose(); }
+}
+function closeAll() { while (popupStack.length) closeTop(); }
+
+// Need it: set the amount. Used for unticked products, new products, and changing a listed amount.
+function needPopup(it, isNew) {
+  const o = { c: it.c || 1, s: it.s, u: it.u };
+  let catRow = '';
+  if (isNew) {
+    const opts = state.cats.map(c => '<option value="' + c.id + '"' + (c.id === 'other' ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') +
+      '<option value="__new">+ New category</option>';
+    catRow = '<div class="lb">Category</div><select class="field cat">' + opts + '</select>' +
+      '<div class="newcat" hidden style="margin-top:8px;"><input class="field nc" placeholder="Bakery" autocomplete="off"><div class="hint nchint"></div></div>';
+  }
+  const ov = openPopup(
+    '<div class="pop-title">Need ' + esc(it.name) + '</div>' + catRow +
+    '<div class="lb">How many</div><div class="stepper"><button class="rb mi" aria-label="Fewer">−</button><input class="field center cn" inputmode="numeric"><button class="rb pl" aria-label="More">+</button></div>' +
+    '<div class="lb">Size of each (optional)</div><div class="stepper"><input class="field center sz" inputmode="decimal" placeholder="—"><div class="seg"><button>kg</button><button>L</button><button>pcs</button></div></div>' +
+    '<div class="perr"></div><div class="btns"><button class="btn cancel">Cancel</button><button class="btn primary ok">Need it</button></div>');
+  const q = s => ov.querySelector(s);
+  const cn = q('.cn'), sz = q('.sz'), err = q('.perr'), segs = ov.querySelectorAll('.seg button');
+  const sync = () => {
+    cn.value = o.c;
+    sz.value = o.s ? fmtNum(o.s) : '';
+    segs.forEach(b => b.classList.toggle('on', !!o.s && b.textContent === o.u));
+  };
+  q('.mi').onclick = () => { o.c = Math.max(1, o.c - 1); sync(); };
+  q('.pl').onclick = () => { o.c++; sync(); };
+  cn.onchange = () => { const v = parseInt(cn.value, 10); if (v >= 1) o.c = v; sync(); };
+  sz.oninput = () => { err.textContent = ''; };
+  sz.onchange = () => {
+    const t = sz.value.trim();
+    if (!t) { o.s = null; o.u = ''; sync(); return; }
+    const v = parseNum(t);
+    if (v > 0) { o.s = v; if (!o.u) err.textContent = 'Pick a unit'; }
+    sync();
+  };
+  segs.forEach(b => b.onclick = () => {
+    if (!o.s) { err.textContent = 'Enter a size first'; sz.focus(); return; }
+    o.u = b.textContent; err.textContent = ''; sync();
+  });
+  if (isNew) {
+    const cat = q('.cat'), nc = q('.nc');
+    cat.onchange = () => { err.textContent = ''; q('.newcat').hidden = cat.value !== '__new'; if (cat.value === '__new') nc.focus(); };
+    nc.oninput = () => {
+      err.textContent = '';
+      const t = tidy(nc.value);
+      q('.nchint').textContent = t && t !== nc.value.trim() ? 'Will be saved as "' + t + '"' : '';
+    };
+  }
+  q('.cancel').onclick = closeTop;
+  q('.ok').onclick = () => {
+    sz.onchange();
+    if (o.s && !o.u) { err.textContent = 'Pick a unit'; return; }
+    if (isNew) {
+      let catId = q('.cat').value;
+      if (catId === '__new') {
+        const t = tidy(q('.nc').value);
+        if (!t) { err.textContent = 'Name the new category'; q('.nc').focus(); return; }
+        if (state.cats.some(c => c.name.toLowerCase() === t.toLowerCase())) { err.textContent = 'That category already exists'; return; }
+        catId = 'c' + state.nextId++;
+        state.cats.splice(state.cats.length - 1, 0, { id: catId, name: t, icon: 'tag', col: 's0' });
+      }
+      it.id = state.nextId++;
+      it.cat = catId;
+      it.k = 0;
+      state.items.push(it);
+      query = '';
+      $('search').value = '';
+    }
+    if (!it.listed) it.k = (it.k || 0) + 1;
+    it.c = o.c; it.s = o.s; it.u = o.u; it.listed = true;
+    save();
+    closeTop();
+    render();
+  };
+  sync();
+}
+
+// Got it: at the store. Confirm quantity and size, enter the price, pick the store.
+function gotPopup(it) {
+  const o = { c: it.c || 1, s: it.s };
+  const sizeRow = it.s ? '<div class="lb">Size of each</div><div class="stepper"><input class="field center sz" inputmode="decimal" style="width:96px;flex:none;"><span class="unit-fixed">' + esc(it.u) + '</span></div>' : '';
+  const ov = openPopup(
+    '<div class="pop-head"><button class="store-tile" aria-label="Change store"></button><div class="pop-title">Got ' + esc(it.name) + '</div></div>' +
+    '<div class="lb">Quantity</div><div class="stepper"><button class="rb mi" aria-label="Fewer">−</button><input class="field center cn" inputmode="numeric"><button class="rb pl" aria-label="More">+</button></div>' +
+    sizeRow +
+    '<div class="lb">Price paid</div><div class="stepper"><span style="font-size:18px;font-weight:600;">€</span><input class="field pr" inputmode="decimal" placeholder="0,00" style="flex:1;font-size:18px;"></div>' +
+    '<div class="perr"></div><div class="btns"><button class="btn cancel">Cancel</button><button class="btn primary ok">Got it</button></div>');
+  const q = s => ov.querySelector(s);
+  const cn = q('.cn'), sz = q('.sz'), pr = q('.pr'), err = q('.perr'), tile = q('.store-tile');
+  const drawTile = () => { tile.innerHTML = logo(state.store); tile.setAttribute('aria-label', 'Store: ' + storeName(state.store) + '. Tap to change'); };
+  tile.onclick = () => storePopup(ov.querySelector('.pop').offsetHeight, drawTile);
+  const sync = () => { cn.value = o.c; if (sz) sz.value = o.s ? fmtNum(o.s) : ''; };
+  q('.mi').onclick = () => { o.c = Math.max(1, o.c - 1); sync(); };
+  q('.pl').onclick = () => { o.c++; sync(); };
+  cn.onchange = () => { const v = parseInt(cn.value, 10); if (v >= 1) o.c = v; sync(); };
+  if (sz) sz.onchange = () => { const v = parseNum(sz.value); if (v > 0) o.s = v; sync(); };
+  pr.oninput = () => { err.textContent = ''; };
+  q('.cancel').onclick = closeTop;
+  q('.ok').onclick = () => {
+    const t = pr.value.trim();
+    const price = parseNum(t);
+    if (!t || !(price >= 0)) { err.textContent = 'Enter the price'; pr.focus(); return; }
+    if (sz) sz.onchange();
+    state.log.push({
+      id: state.nextId++, date: todayISO(), store: state.store, itemId: it.id, name: it.name, cat: it.cat,
+      count: o.c, size: o.s || null, unit: o.s ? it.u : '', price: Math.round(price * 100) / 100,
+    });
+    it.c = o.c; it.s = o.s; it.listed = false;
+    save();
+    closeTop();
+    fading.add(it.id);
+    render();
+    setTimeout(() => { fading.delete(it.id); render(); }, 800);
+  };
+  drawTile();
+  sync();
+  setTimeout(() => pr.focus(), 50);
+}
+
+function storePopup(minHeight, onPick) {
+  const ov = openPopup('<div class="pop-title">Choose store</div><div class="store-grid"></div><div class="btns"><button class="btn cancel">Cancel</button></div>');
+  ov.querySelector('.pop').style.minHeight = minHeight + 'px';
+  ov.querySelector('.pop').style.display = 'flex';
+  ov.querySelector('.pop').style.flexDirection = 'column';
+  ov.querySelector('.store-grid').style.flex = '1';
+  ov.querySelector('.store-grid').style.alignContent = 'center';
+  const g = ov.querySelector('.store-grid');
+  STORES.forEach(s => {
+    const b = document.createElement('button');
+    b.className = s.id === state.store ? 'on' : '';
+    b.title = s.name;
+    b.setAttribute('aria-label', s.name);
+    b.innerHTML = logo(s.id);
+    b.onclick = () => { state.store = s.id; save(); closeTop(); onPick(); };
+    g.appendChild(b);
+  });
+  ov.querySelector('.cancel').onclick = closeTop;
+}
+
+function deletePopup(it) {
+  const ov = openPopup('<div class="pop-title">Delete ' + esc(it.name) + '?</div><div class="pop-text">It\'s removed from your list. Past purchases stay in History.</div><div class="btns"><button class="btn cancel">Cancel</button><button class="btn danger ok">Delete</button></div>');
+  ov.querySelector('.cancel').onclick = closeTop;
+  ov.querySelector('.ok').onclick = () => {
+    state.items = state.items.filter(i => i !== it);
+    save(); closeTop(); render();
+  };
+}
+
+function renamePopup(it) {
+  const ov = openPopup('<div class="pop-title">Rename</div><input class="field rn" style="margin-top:12px;" autocomplete="off"><div class="hint"></div><div class="perr" style="margin-top:2px;"></div><div class="btns"><button class="btn cancel">Cancel</button><button class="btn primary ok">Save</button></div>');
+  const rn = ov.querySelector('.rn'), hint = ov.querySelector('.hint'), err = ov.querySelector('.perr');
+  rn.value = it.name;
+  setTimeout(() => { rn.focus(); rn.select(); }, 50);
+  rn.oninput = () => {
+    err.textContent = '';
+    const t = tidy(rn.value);
+    hint.textContent = t && t !== rn.value.trim() ? 'Will be saved as "' + t + '"' : '';
+  };
+  const doSave = () => {
+    const t = tidy(rn.value);
+    if (!t) { err.textContent = 'Enter a name'; return; }
+    if (nameTaken(t, it)) { err.textContent = '"' + t + '" is already in your list'; return; }
+    it.name = t;
+    save(); closeTop(); render();
+  };
+  rn.onkeydown = e => { if (e.key === 'Enter') doSave(); };
+  ov.querySelector('.cancel').onclick = closeTop;
+  ov.querySelector('.ok').onclick = doSave;
+}
+
+/* ---------- Search or add ---------- */
+function addFromSearch() {
+  const t = tidy(query);
+  if (!t) { $('add-err').textContent = 'Type a product name first'; $('search').focus(); return; }
+  if (nameTaken(t)) { $('add-err').textContent = '"' + t + '" is already in your list.'; return; }
+  $('search').blur();
+  needPopup({ id: 0, name: t, cat: 'other', k: 0, listed: false, c: 1, s: null, u: '' }, true);
+}
+
+/* ---------- History ---------- */
+const FRAME_MONTHS = { month: 1, quarter: 3, half: 6, year: 12 };
+const FRAME_BARS = { month: 6, quarter: 4, half: 4, year: 3 };
+let frame = 'month', periodIdx = 0, chartCat = 'all';
+
+function nowMonthIndex() { const d = new Date(); return d.getFullYear() * 12 + d.getMonth(); }
+function currentPeriod(f) { return Math.floor(nowMonthIndex() / FRAME_MONTHS[f]); }
+function periodRange(f, i) { const s = i * FRAME_MONTHS[f]; return [s, s + FRAME_MONTHS[f] - 1]; }
+function periodName(f, i) {
+  const s = periodRange(f, i)[0], y = Math.floor(s / 12), m = s % 12;
+  if (f === 'month') return MONTHS[m] + ' ' + y;
+  if (f === 'quarter') return 'Q' + (m / 3 + 1) + ' ' + y;
+  if (f === 'half') return 'H' + (m / 6 + 1) + ' ' + y;
+  return String(y);
+}
+function periodShort(f, i) {
+  const s = periodRange(f, i)[0], y = Math.floor(s / 12), m = s % 12, yy = "'" + String(y).slice(2);
+  if (f === 'month') return MONTHS[m];
+  if (f === 'quarter') return 'Q' + (m / 3 + 1) + yy;
+  if (f === 'half') return 'H' + (m / 6 + 1) + yy;
+  return String(y);
+}
+function inPeriod(date, f, i) {
+  const p = date.split('-');
+  const k = parseInt(p[0], 10) * 12 + parseInt(p[1], 10) - 1;
+  const r = periodRange(f, i);
+  return k >= r[0] && k <= r[1];
+}
+const logCat = r => { const it = itemById(r.itemId); return catById(it ? it.cat : r.cat); };
+const logName = r => { const it = itemById(r.itemId); return it ? it.name : r.name; };
+
+function openHistory() {
+  closeAll();
+  periodIdx = currentPeriod(frame);
+  $('main-view').hidden = true;
+  $('history-view').hidden = false;
+  window.scrollTo(0, 0);
+  renderHistory();
+}
+function closeHistory() {
+  $('history-view').hidden = true;
+  $('main-view').hidden = false;
+  render();
+}
+
+function pieSVG(slices, total) {
+  const R = 62, cx = 70, cy = 70;
+  if (slices.length === 1) {
+    return '<svg class="pie" viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="Spending by category"><circle data-i="0" cx="70" cy="70" r="' + R + '" style="fill:var(--' + slices[0].col + ')"/></svg>';
+  }
+  let a0 = -Math.PI / 2, out = '';
+  slices.forEach((s, i) => {
+    const a1 = a0 + s.v / total * Math.PI * 2;
+    const x0 = cx + R * Math.cos(a0), y0 = cy + R * Math.sin(a0), x1 = cx + R * Math.cos(a1), y1 = cy + R * Math.sin(a1);
+    const big = (a1 - a0) > Math.PI ? 1 : 0;
+    out += '<path data-i="' + i + '" d="M' + cx + ' ' + cy + ' L' + x0.toFixed(2) + ' ' + y0.toFixed(2) + ' A' + R + ' ' + R + ' 0 ' + big + ' 1 ' + x1.toFixed(2) + ' ' + y1.toFixed(2) + ' Z" style="fill:var(--' + s.col + ')"/>';
+    a0 = a1;
+  });
+  return '<svg class="pie" viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="Spending by category">' + out + '</svg>';
+}
+
+function timeChart() {
+  const n = FRAME_BARS[frame], idxs = [];
+  for (let i = periodIdx - n + 1; i <= periodIdx; i++) idxs.push(i);
+  const vals = idxs.map(i => state.log.filter(r => inPeriod(r.date, frame, i) && (chartCat === 'all' || logCat(r).id === chartCat)).reduce((a, r) => a + r.price, 0));
+  const mx = Math.max(1, ...vals);
+  const W = 320, H = 140, top = 20, bot = 22, ph = H - top - bot, bw = W / n, barW = Math.min(34, bw * 0.55);
+  const col = chartCat === 'all' ? 'var(--blue)' : 'var(--' + catById(chartCat).col + ')';
+  let s = '<svg class="tc" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Spending over time">';
+  s += '<line x1="0" x2="' + W + '" y1="' + (top + ph + 0.5) + '" y2="' + (top + ph + 0.5) + '" stroke="var(--line2)" stroke-width="1"/>';
+  idxs.forEach((i, k) => {
+    const v = vals[k], h = v > 0 ? Math.max(3, v / mx * ph) : 0;
+    const x = k * bw + (bw - barW) / 2, y = top + ph - h, sel = i === periodIdx, r = Math.min(4, h);
+    if (h > 0) s += '<path d="M' + x + ' ' + (top + ph) + ' V' + (y + r) + ' Q' + x + ' ' + y + ' ' + (x + r) + ' ' + y + ' H' + (x + barW - r) + ' Q' + (x + barW) + ' ' + y + ' ' + (x + barW) + ' ' + (y + r) + ' V' + (top + ph) + ' Z" style="fill:' + col + ';opacity:' + (sel ? 1 : 0.38) + '"/>';
+    if (sel) s += '<text x="' + (x + barW / 2) + '" y="' + (y - 6) + '" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)">' + eur0(v) + '</text>';
+    s += '<text x="' + (k * bw + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="12" fill="' + (sel ? 'var(--text)' : 'var(--text2)') + '" font-weight="' + (sel ? 600 : 400) + '">' + periodShort(frame, i) + '</text>';
+    s += '<rect class="hit" data-k="' + k + '" x="' + (k * bw) + '" y="0" width="' + bw + '" height="' + H + '"/>';
+  });
+  return { svg: s + '</svg>', idxs, vals };
+}
+
+function renderHistory() {
+  const isCurrent = periodIdx === currentPeriod(frame);
+  const rows = state.log.filter(r => inPeriod(r.date, frame, periodIdx));
+  const total = rows.reduce((a, r) => a + r.price, 0);
+  const trips = {};
+  rows.forEach(r => { const k = r.date + '|' + r.store; (trips[k] = trips[k] || []).push(r); });
+  const tripKeys = Object.keys(trips).sort().reverse();
+  const byStore = {};
+  rows.forEach(r => { byStore[r.store] = (byStore[r.store] || 0) + r.price; });
+  const storeKeys = Object.keys(byStore).sort((a, b) => byStore[b] - byStore[a]);
+  const storeMax = storeKeys.length ? byStore[storeKeys[0]] : 1;
+  const byCat = {};
+  rows.forEach(r => { const c = logCat(r); byCat[c.id] = (byCat[c.id] || 0) + r.price; });
+  const cats = Object.keys(byCat).map(id => ({ id, name: catById(id).name, v: byCat[id], col: catById(id).col })).sort((a, b) => b.v - a.v);
+  const named = cats.filter(c => c.col !== 's0'), grey = cats.filter(c => c.col === 's0');
+  const slices = named.slice();
+  if (grey.length) slices.push({ name: grey.map(g => g.name).join(', '), v: grey.reduce((a, g) => a + g.v, 0), col: 's0' });
+  const tc = timeChart();
+
+  let h = '<button class="back" id="h-back">' + icon('chevL') + 'List</button><h1>History</h1>';
+  h += '<div class="tf"><select id="h-frame" aria-label="Time frame: M month, Q quarter, H half year, Y year"><option value="month">M</option><option value="quarter">Q</option><option value="half">H</option><option value="year">Y</option></select>' +
+    '<button class="arrow" id="h-prev" aria-label="Previous period">' + icon('chevL') + '</button>' +
+    '<button class="pname" id="h-name" aria-label="Back to current period"><span class="a">' + periodName(frame, periodIdx) + '</span><span class="b">' + (isCurrent ? 'to date' : '') + '</span></button>' +
+    '<button class="arrow' + (isCurrent ? ' hide' : '') + '" id="h-next" aria-label="Next period">' + icon('chevR') + '</button></div>';
+  h += '<div class="cards"><div class="card"><div class="k">Spent</div><div class="v">' + eur(total) + '</div></div><div class="card"><div class="k">Trips</div><div class="v">' + tripKeys.length + '</div></div><div class="card"><div class="k">Items</div><div class="v">' + rows.length + '</div></div></div>';
+  h += '<div class="h-sec-head"><span>Over time</span><select id="h-cat" aria-label="Category for the over time chart"><option value="all">All categories</option>' + state.cats.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('') + '</select></div>' + tc.svg + '<div class="tip" id="h-ttip">&nbsp;</div>';
+  if (!rows.length) {
+    h += '<div class="h-empty">No purchases in this period.</div>';
+  } else {
+    h += '<div class="sec">By store</div>';
+    storeKeys.forEach(s => {
+      h += '<div class="store-bar"><span title="' + esc(storeName(s)) + '">' + logo(s, true) + '</span><div class="track"><div class="fill" style="width:' + Math.max(6, Math.round(byStore[s] / storeMax * 100)) + '%"></div></div><span class="eu">' + eur(byStore[s]) + '</span></div>';
+    });
+    h += '<div class="sec">By category</div><div style="display:flex;justify-content:center;margin-top:6px;">' + pieSVG(slices, total) + '</div><div class="tip" id="h-ptip">&nbsp;</div><div>';
+    cats.forEach(c => { h += '<div class="lg"><span class="swatch" style="background:var(--' + c.col + ')"></span><span class="n">' + esc(c.name) + '</span><span class="pc">' + Math.round(c.v / total * 100) + '%</span><span class="eu">' + eur(c.v) + '</span></div>'; });
+    h += '</div><div class="sec">Trips</div>';
+    tripKeys.forEach(k => {
+      const [d, s] = k.split('|'), t = trips[k], sum = t.reduce((a, r) => a + r.price, 0), p = d.split('-');
+      h += '<div class="trip-head"><span title="' + esc(storeName(s)) + '">' + logo(s, true) + '</span><span class="d">' + parseInt(p[2], 10) + ' ' + MONTHS[parseInt(p[1], 10) - 1] + '</span><span class="t">' + eur(sum) + '</span></div>';
+      t.forEach(r => {
+        const up = r.size && r.unit !== 'pcs' ? '<div class="up">' + eur(r.price / (r.count * r.size)) + '/' + r.unit + '</div>' : '';
+        h += '<div class="hr"><span class="n">' + esc(logName(r)) + ' <span class="q">' + amountLabel(r.count, r.size, r.unit) + '</span></span><span class="p">' + eur(r.price) + up + '</span></div>';
+      });
+    });
+  }
+  h += '<div class="sec" style="margin-top:28px;">Google Sheet</div><div class="sheet-row"><span id="sync-status">' + syncText() + '</span><button class="pill-btn" id="sheet-btn">' + (sheetUrl ? 'Change' : 'Connect') + '</button></div>';
+  const H = $('history-view');
+  H.innerHTML = h;
+  $('sheet-btn').onclick = sheetPopup;
+  $('h-frame').value = frame;
+  $('h-cat').value = chartCat;
+  $('h-back').onclick = closeHistory;
+  $('h-frame').onchange = e => { frame = e.target.value; periodIdx = currentPeriod(frame); renderHistory(); };
+  $('h-prev').onclick = () => { periodIdx--; renderHistory(); };
+  $('h-next').onclick = () => { if (periodIdx < currentPeriod(frame)) { periodIdx++; renderHistory(); } };
+  $('h-name').onclick = () => { periodIdx = currentPeriod(frame); renderHistory(); };
+  $('h-cat').onchange = e => { chartCat = e.target.value; renderHistory(); };
+  const ttip = $('h-ttip');
+  H.querySelectorAll('.tc .hit').forEach(r => {
+    const k = +r.dataset.k;
+    const show = () => { ttip.textContent = periodName(frame, tc.idxs[k]) + ' · ' + eur(tc.vals[k]); };
+    r.addEventListener('mouseenter', show);
+    r.addEventListener('mouseleave', () => { ttip.innerHTML = '&nbsp;'; });
+    r.addEventListener('click', () => { periodIdx = tc.idxs[k]; renderHistory(); });
+  });
+  const ptip = $('h-ptip');
+  if (ptip) {
+    const parts = H.querySelectorAll('.pie [data-i]');
+    parts.forEach(p => {
+      const s = slices[+p.dataset.i];
+      const on = () => { parts.forEach(q => q.classList.toggle('dim', q !== p)); ptip.textContent = s.name + ' · ' + eur(s.v) + ' · ' + Math.round(s.v / total * 100) + '%'; };
+      p.addEventListener('mouseenter', on);
+      p.addEventListener('click', on);
+      p.addEventListener('mouseleave', () => { parts.forEach(q => q.classList.remove('dim')); ptip.innerHTML = '&nbsp;'; });
+    });
+  }
+}
+
+/* ---------- Wire up ---------- */
+function init() {
+  load();
+  fillIcons(document);
+  $('tab-buy').onclick = () => { view = 'buy'; render(); };
+  $('tab-all').onclick = () => { view = 'all'; render(); };
+  $('history-btn').onclick = openHistory;
+  const S = $('search');
+  S.oninput = () => { query = S.value; $('add-err').textContent = ''; render(); };
+  S.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addFromSearch(); } };
+  $('search-clear').onclick = () => { query = ''; S.value = ''; $('add-err').textContent = ''; render(); S.focus(); };
+  $('add-btn').onclick = addFromSearch;
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTop(); });
+  render();
+  syncNow();
+  window.addEventListener('online', () => { if (syncStatus === 'pending' || syncStatus === 'error') pushNow(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !popupStack.length) syncNow(); });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* offline support unavailable */ });
+  }
+}
+init();
