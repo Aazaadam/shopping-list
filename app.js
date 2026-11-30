@@ -302,8 +302,8 @@ function buyRow(it) {
   const w = document.createElement('div');
   w.className = 'sw';
   if (!done) {
-    w.innerHTML = '<div class="sw-bg remove">Remove' + icon('trash') + '</div>';
-    attachSwipe(r, { leftBg: w.querySelector('.remove'), onLeft: () => removePopup(it) });
+    w.innerHTML = '<div class="sw-bg del">' + icon('trash') + 'Remove</div>';
+    attachSwipe(r, { rightBg: w.querySelector('.del'), onRight: () => removePopup(it) });
   }
   w.appendChild(r);
   return w;
