@@ -299,7 +299,51 @@ function buyRow(it) {
     '<button class="amt" aria-label="Change amount">' + amountLabel(it.c, it.s, it.u) + '</button>';
   r.querySelector('.ck').onclick = () => { if (it.listed) gotPopup(it); };
   r.querySelector('.amt').onclick = () => { if (it.listed) needPopup(it, false); };
-  return r;
+  const w = document.createElement('div');
+  w.className = 'sw';
+  if (!done) {
+    w.innerHTML = '<div class="sw-bg remove">Remove' + icon('trash') + '</div>';
+    attachSwipe(r, { leftBg: w.querySelector('.remove'), onLeft: () => removePopup(it) });
+  }
+  w.appendChild(r);
+  return w;
+}
+
+// Horizontal swipe on a row. Leave out onLeft or onRight to block that direction.
+function attachSwipe(fg, { leftBg, rightBg, onLeft, onRight, onTap }) {
+  let x0 = null, y0 = 0, dx = 0, moved = false;
+  const reset = () => {
+    fg.style.transition = 'transform .2s';
+    fg.style.transform = 'translateX(0)';
+    setTimeout(() => { [leftBg, rightBg].forEach(bg => { if (bg) bg.style.opacity = 0; }); }, 200);
+  };
+  fg.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = 0; moved = false; fg.style.transition = 'none'; });
+  fg.addEventListener('pointermove', e => {
+    if (x0 === null) return;
+    dx = e.clientX - x0;
+    if (!moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - y0)) {
+      moved = true;
+      try { fg.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+    }
+    if (!moved) return;
+    if (dx > 0 && !onRight) dx = 0;
+    if (dx < 0 && !onLeft) dx = 0;
+    fg.style.transform = 'translateX(' + dx + 'px)';
+    if (rightBg) rightBg.style.opacity = dx > 0 ? 1 : 0;
+    if (leftBg) leftBg.style.opacity = dx < 0 ? 1 : 0;
+  });
+  fg.addEventListener('pointerup', () => {
+    if (x0 === null) return;
+    const W = fg.offsetWidth;
+    x0 = null;
+    reset();
+    if (!moved) { if (onTap) onTap(); return; }
+    if (dx < -W * 0.4 && onLeft) onLeft();
+    else if (dx > W * 0.4 && onRight) onRight();
+  });
+  fg.addEventListener('pointercancel', () => { x0 = null; reset(); });
+  // A swipe that started on a button must not also press that button.
+  fg.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
 }
 
 function matchesQuery(it) {
@@ -337,40 +381,16 @@ function allRow(it) {
     '<div class="sw-bg need">Need it' + icon('cartPlus') + '</div>' +
     '<div class="fg" tabindex="0" aria-label="' + esc(it.name) + '. Swipe left to add to list, swipe right to delete, double tap to rename"><span class="nm">' + esc(it.name) + '</span></div>';
   const fg = w.querySelector('.fg'), bgDel = w.querySelector('.del'), bgNeed = w.querySelector('.need');
-  let x0 = null, y0 = 0, dx = 0, moved = false, lastTap = 0;
-  const reset = () => {
-    fg.style.transition = 'transform .2s';
-    fg.style.transform = 'translateX(0)';
-    setTimeout(() => { bgDel.style.opacity = 0; bgNeed.style.opacity = 0; }, 200);
-  };
-  fg.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = 0; moved = false; fg.style.transition = 'none'; });
-  fg.addEventListener('pointermove', e => {
-    if (x0 === null) return;
-    dx = e.clientX - x0;
-    if (!moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - y0)) {
-      moved = true;
-      try { fg.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-    }
-    if (moved) {
-      fg.style.transform = 'translateX(' + dx + 'px)';
-      bgDel.style.opacity = dx > 0 ? 1 : 0;
-      bgNeed.style.opacity = dx < 0 ? 1 : 0;
-    }
-  });
-  fg.addEventListener('pointerup', () => {
-    if (x0 === null) return;
-    const W = fg.offsetWidth;
-    x0 = null;
-    reset();
-    if (moved) {
-      if (dx < -W * 0.4) needPopup(it, false);
-      else if (dx > W * 0.4) deletePopup(it);
-    } else {
+  let lastTap = 0;
+  attachSwipe(fg, {
+    leftBg: bgNeed, rightBg: bgDel,
+    onLeft: () => needPopup(it, false),
+    onRight: () => deletePopup(it),
+    onTap: () => {
       const now = Date.now();
       if (now - lastTap < 350) { lastTap = 0; renamePopup(it); } else lastTap = now;
-    }
+    },
   });
-  fg.addEventListener('pointercancel', () => { x0 = null; reset(); });
   fg.addEventListener('keydown', e => {
     if (e.key === 'Enter') needPopup(it, false);
     if (e.key === 'Delete') deletePopup(it);
@@ -539,6 +559,21 @@ function deletePopup(it) {
   ov.querySelector('.ok').onclick = () => {
     state.items = state.items.filter(i => i !== it);
     save(); closeTop(); render();
+  };
+}
+
+// Takes an item off the To buy list without buying it. Undoes the popularity point it got when it was added.
+function removePopup(it) {
+  const ov = openPopup('<div class="pop-title">Remove ' + esc(it.name) + '?</div><div class="pop-text">It goes off your To buy list but stays in All.</div><div class="btns"><button class="btn cancel">Cancel</button><button class="btn danger ok">Remove</button></div>');
+  ov.querySelector('.cancel').onclick = closeTop;
+  ov.querySelector('.ok').onclick = () => {
+    const cur = itemById(it.id); // a sync may have replaced the item objects meanwhile
+    if (cur && cur.listed) {
+      cur.listed = false;
+      cur.k = Math.max(0, (cur.k || 0) - 1);
+      save();
+    }
+    closeTop(); render();
   };
 }
 

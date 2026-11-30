@@ -1,6 +1,6 @@
 // Keeps the app working offline (for example in a store with bad reception).
 // Bump VERSION whenever app files change so phones pick up the new version.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
