@@ -25,6 +25,7 @@ const ICONS = {
   basket: '<path d="M3 10h18l-2 10H5zM7.5 10l4-6M16.5 10l-4-6"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
   dots: '<circle cx="6" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18" cy="12" r="1.4" fill="currentColor"/>',
+  trend: '<path d="M3 17l5-5 4 3 7-8"/><path d="M15 7h4v4"/>',
   cartCheck: '<circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2l2.4 11h11l2-8H6.4M10.5 10l2 2 3.5-3.5"/>',
 };
 function icon(name) {
@@ -425,12 +426,14 @@ function allRow(it) {
   if (it.listed) {
     // Already on the To buy list: greyed out and locked.
     w.innerHTML = '<div class="fg listed" aria-label="' + esc(it.name) + ', on your To buy list"><span class="nm">' + esc(it.name) + '</span><span class="amt">' + amountLabel(it.c, it.s, it.u) + '</span></div>';
+    addTrendButton(w.querySelector('.fg'), it);
     return w;
   }
   w.innerHTML = '<div class="sw-bg del">' + icon('trash') + 'Delete</div>' +
     '<div class="sw-bg need">Need it' + icon('cartPlus') + '</div>' +
     '<div class="fg" tabindex="0" aria-label="' + esc(it.name) + '. Swipe left to add to list, swipe right to delete, double tap to rename"><span class="nm">' + esc(it.name) + '</span></div>';
   const fg = w.querySelector('.fg'), bgDel = w.querySelector('.del'), bgNeed = w.querySelector('.need');
+  addTrendButton(fg, it);
   let lastTap = 0;
   attachSwipe(fg, {
     leftBg: bgNeed, rightBg: bgDel,
@@ -455,7 +458,9 @@ function openPopup(html, onClose) {
   const ov = document.createElement('div');
   ov.className = 'ov';
   ov.innerHTML = '<div class="pop" role="dialog">' + html + '</div>';
-  ov.addEventListener('click', e => { if (e.target === ov) closeTop(); });
+  // Ignore taps on the dimmed background right after opening, so a quick double tap doesn't close it again.
+  const openedAt = Date.now();
+  ov.addEventListener('click', e => { if (e.target === ov && Date.now() - openedAt > 450) closeTop(); });
   $('overlay-root').appendChild(ov);
   popupStack.push({ ov, onClose });
   return ov;
@@ -690,6 +695,64 @@ function showUndo(text, before) {
     render();
   };
   undoTimer = setTimeout(() => { t.hidden = true; }, 5000);
+}
+
+/* ---------- Price trend ---------- */
+// Small chart button at the end of an All row, for items bought at least once. Read-only, so it also works on greyed items.
+function addTrendButton(fg, it) {
+  if (!state.log.some(r => r.itemId === it.id)) return;
+  const b = document.createElement('button');
+  b.className = 'trend-btn';
+  b.setAttribute('aria-label', 'Price trend for ' + it.name);
+  b.innerHTML = icon('trend');
+  // Keep the row's swipe and double-tap from seeing taps on this button.
+  ['pointerdown', 'pointerup', 'pointermove'].forEach(t => b.addEventListener(t, e => e.stopPropagation()));
+  b.onclick = e => { e.stopPropagation(); trendPopup(it); };
+  fg.appendChild(b);
+}
+
+// Price per 1 kg / 1 L / 1 pc for every purchase, oldest to newest. Tap a dot to see the shop and price.
+function trendPopup(it) {
+  const all = purchasesOf(it.id).reverse();
+  if (!all.length) return;
+  const pts = all.map(r => ({ r, p: perUnit(unitPriceOf(r), r.size, r.unit) }));
+  const kind = pts[pts.length - 1].p.kind;
+  const use = pts.filter(x => x.p.kind === kind);
+  let scale = 1;
+  if (kind === 'pc') { const lv = use[use.length - 1].p.v; scale = lv < 0.01 ? 100 : lv < 0.1 ? 10 : 1; }
+  const per = kind === 'kg' ? 'kg' : kind === 'L' ? 'litre' : scale === 1 ? 'piece' : scale + ' pieces';
+  const vals = use.map(x => x.p.v * scale);
+  const days = use.map(x => Date.parse(x.r.date));
+  const W = 260, H = 150, pl = 38, pr = 12, pt = 12, pb = 24;
+  let mn = Math.min(...vals), mx = Math.max(...vals);
+  const pad = (mx - mn) * 0.15 || mx * 0.15 || 1;
+  mn = Math.max(0, mn - pad); mx += pad;
+  const t0 = days[0], t1 = days[days.length - 1];
+  const X = i => (t1 === t0 ? (pl + W - pr) / 2 : pl + (days[i] - t0) / (t1 - t0) * (W - pl - pr));
+  const Y = v => pt + (1 - (v - mn) / (mx - mn)) * (H - pt - pb);
+  const num = v => v.toFixed(2).replace('.', ',');
+  let svg = '<svg class="trend-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Price per ' + per + ' over time">';
+  [mn, (mn + mx) / 2, mx].forEach(v => {
+    svg += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="var(--line)" stroke-width="1"/>' +
+      '<text x="' + (pl - 5) + '" y="' + (Y(v) + 4) + '" text-anchor="end" font-size="10" fill="var(--text2)">' + num(v) + '</text>';
+  });
+  if (use.length > 1) svg += '<polyline fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="' + vals.map((v, i) => X(i) + ',' + Y(v)).join(' ') + '"/>';
+  vals.forEach((v, i) => { svg += '<circle data-i="' + i + '" cx="' + X(i) + '" cy="' + Y(v) + '" r="6" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/>'; });
+  svg += '<text x="' + pl + '" y="' + (H - 6) + '" font-size="10" fill="var(--text2)">' + shortDate(use[0].r.date) + ' ' + use[0].r.date.slice(2, 4) + '</text>';
+  if (use.length > 1) svg += '<text x="' + (W - pr) + '" y="' + (H - 6) + '" text-anchor="end" font-size="10" fill="var(--text2)">' + shortDate(use[use.length - 1].r.date) + ' ' + use[use.length - 1].r.date.slice(2, 4) + '</text>';
+  svg += '</svg>';
+  const left = pts.length - use.length;
+  const ov = openPopup('<div class="pop-title">' + esc(it.name) + '</div><div class="trend-sub">Price per ' + per + '</div>' + svg +
+    '<div class="trend-tip">&nbsp;</div>' + (left ? '<div class="hint" style="text-align:center;">' + left + ' purchase' + (left > 1 ? 's' : '') + ' in another unit not shown</div>' : '') +
+    '<div class="btns" style="margin-top:8px;"><button class="btn cancel">Close</button></div>');
+  const tip = ov.querySelector('.trend-tip'), dots = ov.querySelectorAll('.trend-chart circle');
+  dots.forEach(c => c.addEventListener('click', () => {
+    const x = use[+c.dataset.i];
+    tip.textContent = storeName(x.r.store) + ' · ' + perUnitText(x.p);
+    dots.forEach(d => d.setAttribute('fill', 'var(--bg)'));
+    c.setAttribute('fill', 'var(--blue)');
+  }));
+  ov.querySelector('.cancel').onclick = closeTop;
 }
 
 function renamePopup(it) {

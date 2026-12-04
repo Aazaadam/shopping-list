@@ -248,3 +248,11 @@ select.field { appearance: auto; }
 .toast .tt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .toast button { border: none; background: none; color: var(--green); font-weight: 700; font-size: 15px; padding: 6px 8px; }
 @media (prefers-color-scheme: dark) { .toast button { color: #1f9d3f; } }
+
+/* Price trend */
+.trend-btn { width: 32px; height: 32px; min-width: 32px; border-radius: 50%; border: none; background: var(--bg2); color: var(--text2); padding: 0; display: flex; align-items: center; justify-content: center; font-size: 17px; }
+.fg.listed .trend-btn { color: var(--text2); }
+.trend-sub { font-size: 12px; color: var(--text2); text-align: center; margin: 2px 0 8px; }
+.trend-chart { display: block; width: 100%; height: auto; }
+.trend-chart circle { cursor: pointer; }
+.trend-tip { min-height: 20px; text-align: center; font-size: 14px; margin-top: 6px; }
