@@ -15,7 +15,8 @@ const TABLES = {
   Products: [['id', 'ID'], ['name', 'Name'], ['cat', 'Category ID'], ['k', 'Times added'], ['listed', 'On list'],
     ['c', 'Count'], ['s', 'Size'], ['u', 'Unit']],
   Purchases: [['id', 'ID'], ['date', 'Date'], ['store', 'Store'], ['itemId', 'Product ID'], ['name', 'Product'],
-    ['cat', 'Category ID'], ['count', 'Count'], ['size', 'Size'], ['unit', 'Unit'], ['price', 'Price (€)']],
+    ['cat', 'Category ID'], ['count', 'Count'], ['size', 'Size'], ['unit', 'Unit'], ['price', 'Price (€)'],
+    ['unitPrice', 'Unit price (€)']],
 };
 
 function doGet(e) {

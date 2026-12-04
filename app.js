@@ -34,27 +34,21 @@ function fillIcons(root) {
   root.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
 }
 
-/* ---------- Store logos (simple stand-ins, swap for real logo images later) ---------- */
+/* ---------- Store logos (real logo files from Wikimedia Commons, in icons/stores) ---------- */
+// Lidl and Aldi appear in two countries, so a small flag tells them apart.
 const FLAG_NL = '<span class="flag"><i style="background:#AE1C28"></i><i style="background:#fff"></i><i style="background:#21468B"></i></span>';
 const FLAG_DE = '<span class="flag"><i style="background:#000"></i><i style="background:#DD0000"></i><i style="background:#FFCE00"></i></span>';
-const LIDL = '<span style="width:34px;height:34px;border-radius:50%;background:#FFF000;border:2px solid #E60A14;display:flex;align-items:center;justify-content:center;font:italic 700 12px Arial,sans-serif;color:#0050AA;">Lidl</span>';
-const ALDI_STRIPES = '<span style="display:flex;gap:2px;"><i style="width:4px;height:13px;background:#00B4DC;display:block;transform:skewX(-20deg)"></i><i style="width:4px;height:13px;background:#00B4DC;display:block;transform:skewX(-20deg)"></i><i style="width:4px;height:13px;background:#F07D00;display:block;transform:skewX(-20deg)"></i></span>';
-const LOGO_HTML = {
-  'lidl-nl': ['#0050AA', LIDL + FLAG_NL],
-  'lidl-de': ['#0050AA', LIDL + FLAG_DE],
-  'ah': ['#00A0E2', '<span style="font:700 22px Arial,sans-serif;color:#fff;letter-spacing:-1px;">ah</span>'],
-  'jumbo': ['#FFD500', '<span style="font:800 12px Arial,sans-serif;color:#000;">Jumbo</span>'],
-  'aldi-nl': ['#00005F', '<span style="display:flex;flex-direction:column;align-items:center;gap:2px;">' + ALDI_STRIPES + '<span style="font:800 10px Arial,sans-serif;color:#fff;">ALDI</span></span>' + FLAG_NL],
-  'kruidvat': ['#E4002B', '<span style="font:800 9px Arial,sans-serif;color:#fff;">Kruidvat</span>'],
-  'etos': ['#00205B', '<span style="font:700 15px Arial,sans-serif;color:#fff;">etos</span>'],
-  'dm-de': ['#ffffff', '<span style="display:flex;flex-direction:column;align-items:center;"><span style="font:800 18px Arial,sans-serif;color:#002D72;line-height:17px;">dm</span><span style="width:24px;height:6px;border-bottom:2.5px solid #F7A600;border-radius:0 0 50% 50%;margin-top:-1px;"></span></span>' + FLAG_DE],
-  'amazon': ['#232F3E', '<span style="display:flex;flex-direction:column;align-items:center;"><span style="font:700 12px Arial,sans-serif;color:#fff;margin-top:4px;">amazon</span><span style="width:28px;height:7px;border-bottom:2px solid #FF9900;border-radius:0 0 50% 50%;margin-top:-3px;"></span></span>'],
-  'other': ['var(--bg2)', '<span style="display:flex;flex-direction:column;align-items:center;color:var(--text2);font-size:20px;">' + icon('dots') + '<span style="font:11px -apple-system,sans-serif;margin-top:-3px;">Other</span></span>'],
+const LOGO_FILE = {
+  'lidl-nl': ['lidl', FLAG_NL], 'lidl-de': ['lidl', FLAG_DE], 'ah': ['ah', ''], 'jumbo': ['jumbo', ''],
+  'aldi-nl': ['aldi', FLAG_NL], 'kruidvat': ['kruidvat', ''], 'etos': ['etos', ''], 'dm-de': ['dm', FLAG_DE], 'amazon': ['amazon', ''],
 };
 function logo(storeId, small) {
-  const l = LOGO_HTML[storeId] || LOGO_HTML.other;
-  const border = storeId === 'dm-de' ? 'box-shadow:inset 0 0 0 0.5px #ccc;' : '';
-  return '<span class="logo' + (small ? ' sm' : '') + '" style="background:' + l[0] + ';' + border + '">' + l[1] + '</span>';
+  const f = LOGO_FILE[storeId];
+  const cls = 'logo' + (small ? ' sm' : '');
+  if (!f) {
+    return '<span class="' + cls + ' other">' + icon('dots') + (small ? '' : '<span class="other-t">Other</span>') + '</span>';
+  }
+  return '<span class="' + cls + ' img"><img src="icons/stores/' + f[0] + '.svg" alt="" draggable="false">' + f[1] + '</span>';
 }
 const storeName = id => (STORES.find(s => s.id === id) || { name: 'Other store' }).name;
 
@@ -87,6 +81,56 @@ function amountLabel(c, s, u) {
 function todayISO() {
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+/* ---------- Prices ---------- */
+// The price typed at Got it is the price of ONE counted item (one bottle, one pack, one bag).
+// A purchase stores the total (price × count) and that price of one.
+const unitPriceOf = r => (r.unitPrice != null ? r.unitPrice : r.price / r.count);
+const unitKind = u => (!u || u === 'pcs' ? 'pc' : u);
+// Price per 1 kg, 1 L or 1 piece. Without a size, one counted item is one piece.
+function perUnit(unitPrice, size, unit) {
+  if (size && unit) return { v: unitPrice / size, kind: unitKind(unit) };
+  return { v: unitPrice, kind: 'pc' };
+}
+function perUnitText(p) {
+  if (p.kind === 'pc') {
+    if (p.v < 0.01) return eur(p.v * 100) + '/100 pcs';
+    if (p.v < 0.1) return eur(p.v * 10) + '/10 pcs';
+    return eur(p.v) + '/pc';
+  }
+  return eur(p.v) + '/' + p.kind;
+}
+const shortDate = d => { const p = d.split('-'); return parseInt(p[2], 10) + ' ' + MONTHS[parseInt(p[1], 10) - 1]; };
+// Newest purchase first.
+function purchasesOf(itemId) {
+  return state.log.filter(r => r.itemId === itemId).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id));
+}
+// Estimate from the last price paid, at any store.
+function estimate(itemId, c, s, u) {
+  const last = purchasesOf(itemId)[0];
+  if (!last) return null;
+  const one = unitPriceOf(last);
+  if (s && u && last.size && last.unit === u) return one / last.size * s * c;
+  return one * c;
+}
+// Cheapest store among each store's latest price in the last 6 months (older prices are skewed by inflation).
+function cheapestText(itemId) {
+  const d = new Date(); d.setMonth(d.getMonth() - 6);
+  const cutoff = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const recent = purchasesOf(itemId).filter(r => r.date >= cutoff);
+  if (!recent.length) return '';
+  const kind = perUnit(unitPriceOf(recent[0]), recent[0].size, recent[0].unit).kind;
+  const byStore = new Map();
+  recent.forEach(r => {
+    const p = perUnit(unitPriceOf(r), r.size, r.unit);
+    if (p.kind === kind && !byStore.has(r.store)) byStore.set(r.store, p);
+  });
+  if (byStore.size < 2) return '';
+  const list = [...byStore.entries()].sort((a, b) => a[1].v - b[1].v);
+  const [best, ...rest] = list;
+  return 'Cheapest (6 months): <b>' + esc(storeName(best[0])) + ' ' + perUnitText(best[1]) + '</b> (' +
+    rest.slice(0, 2).map(([st, p]) => esc(storeName(st)) + ' ' + perUnitText(p)).join(', ') + ')';
 }
 
 /* ---------- State (saved on the phone) ---------- */
@@ -131,6 +175,7 @@ function normalize(s) {
     id: num(r.id, 0), date: String(r.date).slice(0, 10), store: String(r.store || 'other'), itemId: num(r.itemId, 0),
     name: String(r.name || ''), cat: String(r.cat || 'other'), count: Math.max(1, Math.round(num(r.count, 1))),
     size: (r.size === '' || r.size == null) ? null : num(r.size, null), unit: String(r.unit || ''), price: num(r.price, 0),
+    unitPrice: (r.unitPrice === '' || r.unitPrice == null) ? null : num(r.unitPrice, null),
   }));
   out.store = STORES.some(x => x.id === s.store) ? s.store : 'lidl-nl';
   const maxId = Math.max(0, ...out.items.map(i => i.id), ...out.log.map(r => r.id), ...out.cats.map(c => parseInt(String(c.id).replace(/^c/, ''), 10) || 0));
@@ -266,8 +311,12 @@ function render() {
   $('tab-all').classList.toggle('on', view === 'all');
   $('bottom-bar').hidden = view !== 'all';
   $('search-clear').classList.toggle('show', !!query);
-  const need = state.items.filter(i => i.listed).length;
-  $('count').textContent = need ? need + (need === 1 ? ' item' : ' items') + ' to buy' : 'Nothing to buy';
+  const listed = state.items.filter(i => i.listed);
+  const need = listed.length;
+  let total = 0, noPrice = 0;
+  listed.forEach(i => { const e = estimate(i.id, i.c, i.s, i.u); if (e == null) noPrice++; else total += e; });
+  $('count').textContent = !need ? 'Nothing to buy' : need + (need === 1 ? ' item' : ' items') + ' to buy' +
+    (noPrice < need ? ' · ≈ ' + eur(total) : '') + (noPrice ? ' · ' + noPrice + ' without price' : '');
   const L = $('list');
   L.innerHTML = '';
   if (view === 'buy') renderBuy(L); else renderAll(L);
@@ -296,6 +345,7 @@ function buyRow(it) {
   r.className = 'row' + (done ? ' done' : '');
   r.innerHTML = '<button class="ck" role="checkbox" aria-checked="' + done + '" aria-label="Got ' + esc(it.name) + '">' + (done ? icon('check') : '') + '</button>' +
     '<span class="nm">' + esc(it.name) + '</span>' +
+    (done ? '' : (e => e == null ? '<span class="est none">no price</span>' : '<span class="est">≈ ' + eur(e) + '</span>')(estimate(it.id, it.c, it.s, it.u))) +
     '<button class="amt" aria-label="Change amount">' + amountLabel(it.c, it.s, it.u) + '</button>';
   r.querySelector('.ck').onclick = () => { if (it.listed) gotPopup(it); };
   r.querySelector('.amt').onclick = () => { if (it.listed) needPopup(it, false); };
@@ -426,22 +476,30 @@ function needPopup(it, isNew) {
     catRow = '<div class="lb">Category</div><select class="field cat">' + opts + '</select>' +
       '<div class="newcat" hidden style="margin-top:8px;"><input class="field nc" placeholder="Bakery" autocomplete="off"><div class="hint nchint"></div></div>';
   }
+  const last = isNew ? null : purchasesOf(it.id)[0];
   const ov = openPopup(
     '<div class="pop-title">Need ' + esc(it.name) + '</div>' + catRow +
     '<div class="lb">How many</div><div class="stepper"><button class="rb mi" aria-label="Fewer">−</button><input class="field center cn" inputmode="numeric"><button class="rb pl" aria-label="More">+</button></div>' +
     '<div class="lb">Size of each (optional)</div><div class="stepper"><input class="field center sz" inputmode="decimal" placeholder="—"><div class="seg"><button>kg</button><button>L</button><button>pcs</button></div></div>' +
+    (isNew ? '' : '<div class="info"></div>') +
     '<div class="perr"></div><div class="btns"><button class="btn cancel">Cancel</button><button class="btn primary ok">Need it</button></div>');
   const q = s => ov.querySelector(s);
-  const cn = q('.cn'), sz = q('.sz'), err = q('.perr'), segs = ov.querySelectorAll('.seg button');
+  const cn = q('.cn'), sz = q('.sz'), err = q('.perr'), info = q('.info'), segs = ov.querySelectorAll('.seg button');
+  const cheapest = isNew ? '' : cheapestText(it.id);
   const sync = () => {
     cn.value = o.c;
-    sz.value = o.s ? fmtNum(o.s) : '';
+    if (document.activeElement !== sz) sz.value = o.s ? fmtNum(o.s) : '';
     segs.forEach(b => b.classList.toggle('on', !!o.s && b.textContent === o.u));
+    if (!info) return;
+    if (!last) { info.innerHTML = 'No price yet. You\'ll enter one at Got it.'; return; }
+    const e = estimate(it.id, o.c, o.s, o.u);
+    info.innerHTML = 'Last paid <b>' + perUnitText(perUnit(unitPriceOf(last), last.size, last.unit)) + '</b> · ' + esc(storeName(last.store)) + ' · ' + shortDate(last.date) +
+      (cheapest ? '<br>' + cheapest : '') + '<br>Estimate for this amount: <b>≈ ' + eur(e) + '</b>';
   };
   q('.mi').onclick = () => { o.c = Math.max(1, o.c - 1); sync(); };
   q('.pl').onclick = () => { o.c++; sync(); };
   cn.onchange = () => { const v = parseInt(cn.value, 10); if (v >= 1) o.c = v; sync(); };
-  sz.oninput = () => { err.textContent = ''; };
+  sz.oninput = () => { err.textContent = ''; const v = parseNum(sz.value); if (v > 0 && o.u) { o.s = v; sync(); } };
   sz.onchange = () => {
     const t = sz.value.trim();
     if (!t) { o.s = null; o.u = ''; sync(); return; }
@@ -466,6 +524,7 @@ function needPopup(it, isNew) {
   q('.ok').onclick = () => {
     sz.onchange();
     if (o.s && !o.u) { err.textContent = 'Pick a unit'; return; }
+    let cur = it;
     if (isNew) {
       let catId = q('.cat').value;
       if (catId === '__new') {
@@ -481,9 +540,12 @@ function needPopup(it, isNew) {
       state.items.push(it);
       query = '';
       $('search').value = '';
+    } else {
+      cur = itemById(it.id); // a sync may have replaced the item objects meanwhile
+      if (!cur) { closeTop(); render(); return; }
     }
-    if (!it.listed) it.k = (it.k || 0) + 1;
-    it.c = o.c; it.s = o.s; it.u = o.u; it.listed = true;
+    if (!cur.listed) cur.k = (cur.k || 0) + 1;
+    cur.c = o.c; cur.s = o.s; cur.u = o.u; cur.listed = true;
     save();
     closeTop();
     render();
@@ -491,42 +553,70 @@ function needPopup(it, isNew) {
   sync();
 }
 
-// Got it: at the store. Confirm quantity and size, enter the price, pick the store.
+// Got it: at the store. Confirm quantity and size, enter the price of one item, pick the store.
 function gotPopup(it) {
   const o = { c: it.c || 1, s: it.s };
+  const last = purchasesOf(it.id)[0];
   const sizeRow = it.s ? '<div class="lb">Size of each</div><div class="stepper"><input class="field center sz" inputmode="decimal" style="width:96px;flex:none;"><span class="unit-fixed">' + esc(it.u) + '</span></div>' : '';
   const ov = openPopup(
     '<div class="pop-head"><button class="store-tile" aria-label="Change store"></button><div class="pop-title">Got ' + esc(it.name) + '</div></div>' +
     '<div class="lb">Quantity</div><div class="stepper"><button class="rb mi" aria-label="Fewer">−</button><input class="field center cn" inputmode="numeric"><button class="rb pl" aria-label="More">+</button></div>' +
     sizeRow +
-    '<div class="lb">Price paid</div><div class="stepper"><span style="font-size:18px;font-weight:600;">€</span><input class="field pr" inputmode="decimal" placeholder="0,00" style="flex:1;font-size:18px;"></div>' +
+    '<div class="lb">Price of one</div><div class="stepper"><span style="font-size:18px;font-weight:600;">€</span><input class="field pr" inputmode="decimal" placeholder="0,00" style="flex:1;font-size:18px;"></div>' +
+    '<div class="info"></div>' +
     '<div class="perr"></div><div class="btns"><button class="btn cancel">Cancel</button><button class="btn primary ok">Got it</button></div>');
   const q = s => ov.querySelector(s);
-  const cn = q('.cn'), sz = q('.sz'), pr = q('.pr'), err = q('.perr'), tile = q('.store-tile');
+  const cn = q('.cn'), sz = q('.sz'), pr = q('.pr'), err = q('.perr'), info = q('.info'), tile = q('.store-tile');
   const drawTile = () => { tile.innerHTML = logo(state.store); tile.setAttribute('aria-label', 'Store: ' + storeName(state.store) + '. Tap to change'); };
   tile.onclick = () => storePopup(ov.querySelector('.pop').offsetHeight, drawTile);
-  const sync = () => { cn.value = o.c; if (sz) sz.value = o.s ? fmtNum(o.s) : ''; };
+  const lastPU = last ? perUnit(unitPriceOf(last), last.size, last.unit) : null;
+  const showInfo = () => {
+    const one = parseNum(pr.value);
+    let h = '';
+    if (one >= 0 && pr.value.trim()) h += 'Total <b>' + eur(Math.round(one * o.c * 100) / 100) + '</b>';
+    if (lastPU) {
+      h += (h ? '<br>' : '') + 'Last time ' + perUnitText(lastPU) + ' · ' + esc(storeName(last.store)) + ' · ' + shortDate(last.date);
+      if (one > 0) {
+        const now = perUnit(one, o.s, it.u);
+        if (now.kind === lastPU.kind && lastPU.v > 0) {
+          const pct = Math.round((now.v / lastPU.v - 1) * 100);
+          h += pct === 0 ? ' · <b>same price</b>' : ' · now <b class="' + (pct > 0 ? 'up' : 'down') + '">' + (pct > 0 ? '+' : '−') + Math.abs(pct) + '%</b>';
+        }
+      }
+    }
+    info.innerHTML = h;
+    info.hidden = !h;
+  };
+  const sync = () => { cn.value = o.c; if (sz && document.activeElement !== sz) sz.value = o.s ? fmtNum(o.s) : ''; showInfo(); };
   q('.mi').onclick = () => { o.c = Math.max(1, o.c - 1); sync(); };
   q('.pl').onclick = () => { o.c++; sync(); };
   cn.onchange = () => { const v = parseInt(cn.value, 10); if (v >= 1) o.c = v; sync(); };
-  if (sz) sz.onchange = () => { const v = parseNum(sz.value); if (v > 0) o.s = v; sync(); };
-  pr.oninput = () => { err.textContent = ''; };
+  if (sz) {
+    sz.oninput = () => { const v = parseNum(sz.value); if (v > 0) { o.s = v; showInfo(); } };
+    sz.onchange = () => { const v = parseNum(sz.value); if (v > 0) o.s = v; sync(); };
+  }
+  pr.oninput = () => { err.textContent = ''; showInfo(); };
   q('.cancel').onclick = closeTop;
   q('.ok').onclick = () => {
     const t = pr.value.trim();
-    const price = parseNum(t);
-    if (!t || !(price >= 0)) { err.textContent = 'Enter the price'; pr.focus(); return; }
+    const one = parseNum(t);
+    if (!t || !(one >= 0)) { err.textContent = 'Enter the price of one'; pr.focus(); return; }
     if (sz) sz.onchange();
+    const cur = itemById(it.id);
+    if (!cur) { closeTop(); render(); return; }
+    const before = snapshot();
+    const unitPrice = Math.round(one * 100) / 100;
     state.log.push({
-      id: state.nextId++, date: todayISO(), store: state.store, itemId: it.id, name: it.name, cat: it.cat,
-      count: o.c, size: o.s || null, unit: o.s ? it.u : '', price: Math.round(price * 100) / 100,
+      id: state.nextId++, date: todayISO(), store: state.store, itemId: cur.id, name: cur.name, cat: cur.cat,
+      count: o.c, size: o.s || null, unit: o.s ? cur.u : '', price: Math.round(unitPrice * o.c * 100) / 100, unitPrice,
     });
-    it.c = o.c; it.s = o.s; it.listed = false;
+    cur.c = o.c; cur.s = o.s; cur.listed = false;
     save();
     closeTop();
-    fading.add(it.id);
+    fading.add(cur.id);
     render();
-    setTimeout(() => { fading.delete(it.id); render(); }, 800);
+    setTimeout(() => { fading.delete(cur.id); render(); }, 800);
+    showUndo('Got ' + cur.name, before);
   };
   drawTile();
   sync();
@@ -557,8 +647,10 @@ function deletePopup(it) {
   const ov = openPopup('<div class="pop-title">Delete ' + esc(it.name) + '?</div><div class="pop-text">It\'s removed from your list. Past purchases stay in History.</div><div class="btns"><button class="btn cancel">Cancel</button><button class="btn danger ok">Delete</button></div>');
   ov.querySelector('.cancel').onclick = closeTop;
   ov.querySelector('.ok').onclick = () => {
-    state.items = state.items.filter(i => i !== it);
+    const before = snapshot();
+    state.items = state.items.filter(i => i.id !== it.id);
     save(); closeTop(); render();
+    showUndo('Deleted ' + it.name, before);
   };
 }
 
@@ -569,12 +661,35 @@ function removePopup(it) {
   ov.querySelector('.ok').onclick = () => {
     const cur = itemById(it.id); // a sync may have replaced the item objects meanwhile
     if (cur && cur.listed) {
+      const before = snapshot();
       cur.listed = false;
       cur.k = Math.max(0, (cur.k || 0) - 1);
       save();
+      showUndo('Removed ' + cur.name, before);
     }
     closeTop(); render();
   };
+}
+
+/* ---------- Undo ---------- */
+// After Got it, Remove or Delete, an Undo bar shows for 5 seconds and puts everything back as it was.
+let undoTimer = null;
+const snapshot = () => JSON.stringify(state);
+function showUndo(text, before) {
+  const t = $('toast');
+  t.querySelector('.tt').textContent = text;
+  t.hidden = false;
+  t.classList.toggle('above-bar', view === 'all');
+  clearTimeout(undoTimer);
+  t.querySelector('button').onclick = () => {
+    clearTimeout(undoTimer);
+    t.hidden = true;
+    state = normalize(JSON.parse(before));
+    fading.clear();
+    save();
+    render();
+  };
+  undoTimer = setTimeout(() => { t.hidden = true; }, 5000);
 }
 
 function renamePopup(it) {
@@ -726,10 +841,10 @@ function renderHistory() {
     cats.forEach(c => { h += '<div class="lg"><span class="swatch" style="background:var(--' + c.col + ')"></span><span class="n">' + esc(c.name) + '</span><span class="pc">' + Math.round(c.v / total * 100) + '%</span><span class="eu">' + eur(c.v) + '</span></div>'; });
     h += '</div><div class="sec">Trips</div>';
     tripKeys.forEach(k => {
-      const [d, s] = k.split('|'), t = trips[k], sum = t.reduce((a, r) => a + r.price, 0), p = d.split('-');
-      h += '<div class="trip-head"><span title="' + esc(storeName(s)) + '">' + logo(s, true) + '</span><span class="d">' + parseInt(p[2], 10) + ' ' + MONTHS[parseInt(p[1], 10) - 1] + '</span><span class="t">' + eur(sum) + '</span></div>';
+      const [d, s] = k.split('|'), t = trips[k], sum = t.reduce((a, r) => a + r.price, 0);
+      h += '<div class="trip-head"><span title="' + esc(storeName(s)) + '">' + logo(s, true) + '</span><span class="d">' + shortDate(d) + '</span><span class="t">' + eur(sum) + '</span></div>';
       t.forEach(r => {
-        const up = r.size && r.unit !== 'pcs' ? '<div class="up">' + eur(r.price / (r.count * r.size)) + '/' + r.unit + '</div>' : '';
+        const up = '<div class="up">' + perUnitText(perUnit(unitPriceOf(r), r.size, r.unit)) + '</div>';
         h += '<div class="hr"><span class="n">' + esc(logName(r)) + ' <span class="q">' + amountLabel(r.count, r.size, r.unit) + '</span></span><span class="p">' + eur(r.price) + up + '</span></div>';
       });
     });
@@ -779,6 +894,17 @@ function init() {
   S.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addFromSearch(); } };
   $('search-clear').onclick = () => { query = ''; S.value = ''; $('add-err').textContent = ''; render(); S.focus(); };
   $('add-btn').onclick = addFromSearch;
+  // iPhone: the keyboard covers the bottom of the page instead of shrinking it, so lift the bar by the keyboard's height.
+  const vv = window.visualViewport;
+  if (vv) {
+    const place = () => {
+      const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      $('bottom-bar').style.transform = kb > 1 ? 'translateY(' + (-kb) + 'px)' : '';
+      $('toast').style.transform = kb > 1 ? 'translateY(' + (-kb) + 'px)' : '';
+    };
+    vv.addEventListener('resize', place);
+    vv.addEventListener('scroll', place);
+  }
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTop(); });
   render();
   syncNow();
