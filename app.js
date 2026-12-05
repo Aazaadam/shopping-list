@@ -25,6 +25,7 @@ const ICONS = {
   basket: '<path d="M3 10h18l-2 10H5zM7.5 10l4-6M16.5 10l-4-6"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
   dots: '<circle cx="6" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18" cy="12" r="1.4" fill="currentColor"/>',
+  pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   trend: '<path d="M3 17l5-5 4 3 7-8"/><path d="M15 7h4v4"/>',
   cartCheck: '<circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2l2.4 11h11l2-8H6.4M10.5 10l2 2 3.5-3.5"/>',
 };
@@ -628,7 +629,9 @@ function gotPopup(it) {
   setTimeout(() => pr.focus(), 50);
 }
 
-function storePopup(minHeight, onPick) {
+// With `selected`, it picks a store for one purchase and leaves the remembered store alone.
+function storePopup(minHeight, onPick, selected) {
+  const current = selected === undefined ? state.store : selected;
   const ov = openPopup('<div class="pop-title">Choose store</div><div class="store-grid"></div><div class="btns"><button class="btn cancel">Cancel</button></div>');
   ov.querySelector('.pop').style.minHeight = minHeight + 'px';
   ov.querySelector('.pop').style.display = 'flex';
@@ -638,11 +641,14 @@ function storePopup(minHeight, onPick) {
   const g = ov.querySelector('.store-grid');
   STORES.forEach(s => {
     const b = document.createElement('button');
-    b.className = s.id === state.store ? 'on' : '';
+    b.className = s.id === current ? 'on' : '';
     b.title = s.name;
     b.setAttribute('aria-label', s.name);
     b.innerHTML = logo(s.id);
-    b.onclick = () => { state.store = s.id; save(); closeTop(); onPick(); };
+    b.onclick = () => {
+      if (selected === undefined) { state.store = s.id; save(); closeTop(); onPick(); }
+      else { closeTop(); onPick(s.id); }
+    };
     g.appendChild(b);
   });
   ov.querySelector('.cancel').onclick = closeTop;
@@ -684,7 +690,7 @@ function showUndo(text, before) {
   const t = $('toast');
   t.querySelector('.tt').textContent = text;
   t.hidden = false;
-  t.classList.toggle('above-bar', view === 'all');
+  t.classList.toggle('above-bar', view === 'all' && $('history-view').hidden);
   clearTimeout(undoTimer);
   t.querySelector('button').onclick = () => {
     clearTimeout(undoTimer);
@@ -692,7 +698,7 @@ function showUndo(text, before) {
     state = normalize(JSON.parse(before));
     fading.clear();
     save();
-    render();
+    refreshViews();
   };
   undoTimer = setTimeout(() => { t.hidden = true; }, 5000);
 }
@@ -908,7 +914,8 @@ function renderHistory() {
       h += '<div class="trip-head"><span title="' + esc(storeName(s)) + '">' + logo(s, true) + '</span><span class="d">' + shortDate(d) + '</span><span class="t">' + eur(sum) + '</span></div>';
       t.forEach(r => {
         const up = '<div class="up">' + perUnitText(perUnit(unitPriceOf(r), r.size, r.unit)) + '</div>';
-        h += '<div class="hr"><span class="n">' + esc(logName(r)) + ' <span class="q">' + amountLabel(r.count, r.size, r.unit) + '</span></span><span class="p">' + eur(r.price) + up + '</span></div>';
+        h += '<div class="sw" data-log="' + r.id + '"><div class="sw-bg del">' + icon('trash') + 'Delete</div><div class="sw-bg edit">Edit' + icon('pencil') + '</div>' +
+          '<div class="hr" tabindex="0" aria-label="' + esc(logName(r)) + '. Swipe left to edit, swipe right to delete"><span class="n">' + esc(logName(r)) + ' <span class="q">' + amountLabel(r.count, r.size, r.unit) + '</span></span><span class="p">' + eur(r.price) + up + '</span></div></div>';
       });
     });
   }
@@ -916,6 +923,13 @@ function renderHistory() {
   const H = $('history-view');
   H.innerHTML = h;
   $('sheet-btn').onclick = sheetPopup;
+  H.querySelectorAll('.sw[data-log]').forEach(w => {
+    const id = +w.dataset.log;
+    attachSwipe(w.querySelector('.hr'), {
+      leftBg: w.querySelector('.edit'), rightBg: w.querySelector('.del'),
+      onLeft: () => editPurchasePopup(id), onRight: () => deletePurchasePopup(id),
+    });
+  });
   $('h-frame').value = frame;
   $('h-cat').value = chartCat;
   $('h-back').onclick = closeHistory;
@@ -943,6 +957,90 @@ function renderHistory() {
       p.addEventListener('mouseleave', () => { parts.forEach(q => q.classList.remove('dim')); ptip.innerHTML = '&nbsp;'; });
     });
   }
+}
+
+/* ---------- Editing past purchases (History) ---------- */
+const logById = id => state.log.find(r => r.id === id);
+
+function editPurchasePopup(id) {
+  const r = logById(id);
+  if (!r) return;
+  const o = { store: r.store, date: r.date, c: r.count, s: r.size, u: r.size ? r.unit : '', one: unitPriceOf(r) };
+  const ov = openPopup(
+    '<div class="pop-head"><button class="store-tile" aria-label="Change store"></button><div class="pop-title">Edit ' + esc(logName(r)) + '</div></div>' +
+    '<div class="lb">Date</div><input class="field dt" type="date">' +
+    '<div class="lb">Quantity</div><div class="stepper"><button class="rb mi" aria-label="Fewer">−</button><input class="field center cn" inputmode="numeric"><button class="rb pl" aria-label="More">+</button></div>' +
+    '<div class="lb">Size of each (optional)</div><div class="stepper"><input class="field center sz" inputmode="decimal" placeholder="—"><div class="seg"><button>kg</button><button>L</button><button>pcs</button></div></div>' +
+    '<div class="lb">Price of one</div><div class="stepper"><span style="font-size:18px;font-weight:600;">€</span><input class="field pr" inputmode="decimal" style="flex:1;font-size:18px;"></div>' +
+    '<div class="info"></div><div class="perr"></div>' +
+    '<div class="btns"><button class="btn cancel">Cancel</button><button class="btn primary ok">Save</button></div>');
+  const q = x => ov.querySelector(x);
+  const tile = q('.store-tile'), dt = q('.dt'), cn = q('.cn'), sz = q('.sz'), pr = q('.pr'), info = q('.info'), err = q('.perr'), segs = ov.querySelectorAll('.seg button');
+  const drawTile = () => { tile.innerHTML = logo(o.store); tile.setAttribute('aria-label', 'Store: ' + storeName(o.store) + '. Tap to change'); };
+  tile.onclick = () => storePopup(ov.querySelector('.pop').offsetHeight, st => { o.store = st; drawTile(); }, o.store);
+  const showTotal = () => {
+    const one = parseNum(pr.value);
+    info.innerHTML = one >= 0 && pr.value.trim() ? 'Total <b>' + eur(Math.round(one * o.c * 100) / 100) + '</b>' : '';
+    info.hidden = !info.innerHTML;
+  };
+  const sync = () => {
+    cn.value = o.c;
+    if (document.activeElement !== sz) sz.value = o.s ? fmtNum(o.s) : '';
+    segs.forEach(b => b.classList.toggle('on', !!o.s && b.textContent === o.u));
+    showTotal();
+  };
+  dt.value = o.date;
+  pr.value = String(Math.round(o.one * 100) / 100).replace('.', ',');
+  q('.mi').onclick = () => { o.c = Math.max(1, o.c - 1); sync(); };
+  q('.pl').onclick = () => { o.c++; sync(); };
+  cn.onchange = () => { const v = parseInt(cn.value, 10); if (v >= 1) o.c = v; sync(); };
+  sz.oninput = () => { err.textContent = ''; };
+  sz.onchange = () => {
+    const t = sz.value.trim();
+    if (!t) { o.s = null; o.u = ''; sync(); return; }
+    const v = parseNum(t);
+    if (v > 0) { o.s = v; if (!o.u) err.textContent = 'Pick a unit'; }
+    sync();
+  };
+  segs.forEach(b => b.onclick = () => {
+    if (!o.s) { err.textContent = 'Enter a size first'; sz.focus(); return; }
+    o.u = b.textContent; err.textContent = ''; sync();
+  });
+  pr.oninput = () => { err.textContent = ''; showTotal(); };
+  q('.cancel').onclick = closeTop;
+  q('.ok').onclick = () => {
+    sz.onchange();
+    if (o.s && !o.u) { err.textContent = 'Pick a unit'; return; }
+    const one = parseNum(pr.value);
+    if (!pr.value.trim() || !(one >= 0)) { err.textContent = 'Enter the price of one'; pr.focus(); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dt.value)) { err.textContent = 'Pick a date'; return; }
+    if (dt.value > todayISO()) { err.textContent = 'The date can\'t be in the future'; return; }
+    const cur = logById(id);
+    if (!cur) { closeTop(); refreshViews(); return; }
+    const before = snapshot();
+    cur.store = o.store; cur.date = dt.value; cur.count = o.c; cur.size = o.s || null; cur.unit = o.s ? o.u : '';
+    cur.unitPrice = Math.round(one * 100) / 100;
+    cur.price = Math.round(cur.unitPrice * o.c * 100) / 100;
+    save();
+    closeTop();
+    refreshViews();
+    showUndo('Edited ' + logName(cur), before);
+  };
+  drawTile();
+  sync();
+}
+
+function deletePurchasePopup(id) {
+  const r = logById(id);
+  if (!r) return;
+  const ov = openPopup('<div class="pop-title">Delete this purchase?</div><div class="pop-text">' + esc(logName(r)) + ' · ' + amountLabel(r.count, r.size, r.unit) + ' · ' + eur(r.price) + '<br>' + esc(storeName(r.store)) + ' · ' + shortDate(r.date) + '<br>It\'s removed from History completely.</div><div class="btns"><button class="btn cancel">Cancel</button><button class="btn danger ok">Delete</button></div>');
+  ov.querySelector('.cancel').onclick = closeTop;
+  ov.querySelector('.ok').onclick = () => {
+    const before = snapshot();
+    state.log = state.log.filter(x => x.id !== id);
+    save(); closeTop(); refreshViews();
+    showUndo('Deleted purchase', before);
+  };
 }
 
 /* ---------- Wire up ---------- */

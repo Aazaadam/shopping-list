@@ -256,3 +256,8 @@ select.field { appearance: auto; }
 .trend-chart { display: block; width: 100%; height: auto; }
 .trend-chart circle { cursor: pointer; }
 .trend-tip { min-height: 20px; text-align: center; font-size: 14px; margin-top: 6px; }
+
+/* History: swipeable purchase rows */
+.sw > .hr { position: relative; background: var(--bg); border-bottom: none; }
+.sw-bg.edit { justify-content: flex-end; background: var(--blue); color: #fff; }
+input.field[type="date"] { appearance: none; -webkit-appearance: none; text-align: left; }
