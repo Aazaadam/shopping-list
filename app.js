@@ -1096,12 +1096,16 @@ function init() {
       mv.style.transform = vv.offsetTop > 0.5 ? 'translateY(' + vv.offsetTop + 'px)' : '';
       const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
       $('toast').style.transform = kb > 1 ? 'translateY(' + (-kb) + 'px)' : '';
-      document.body.classList.toggle('kb-open', kb > 1);
     };
     vv.addEventListener('resize', place);
     vv.addEventListener('scroll', place);
     place();
   }
+  // Keyboard open = typing in a field. (In a Home Screen app iOS shrinks the page for the keyboard,
+  // so sizes alone can't tell.) While typing, the bar drops its home-indicator spacing.
+  const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && !['checkbox', 'radio', 'button'].includes(el.type);
+  document.addEventListener('focusin', e => { if (typing(e.target)) document.body.classList.add('kb-open'); });
+  document.addEventListener('focusout', () => { setTimeout(() => { if (!typing(document.activeElement)) document.body.classList.remove('kb-open'); }, 50); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTop(); });
   render();
   syncNow();
