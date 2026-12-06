@@ -261,3 +261,14 @@ select.field { appearance: auto; }
 .sw > .hr { position: relative; background: var(--bg); border-bottom: none; }
 .sw-bg.edit { justify-content: flex-end; background: var(--blue); color: #fff; }
 input.field[type="date"] { appearance: none; -webkit-appearance: none; text-align: left; }
+
+/* History filters: the chosen store / category / item stays bright, the rest dims */
+.store-bar, .lg { border-radius: 8px; cursor: pointer; padding-left: 4px; padding-right: 4px; }
+.store-bar.on, .lg.on { background: var(--bg2); }
+.store-bar.dim, .lg.dim { opacity: 0.35; }
+.lg.on .n { font-weight: 600; }
+.sw > .hr.on { background: var(--bg2); }
+
+/* Keyboard open (iPhone): no home-indicator padding or empty error line under the search bar */
+body.kb-open .bottom-bar { padding-bottom: 6px; }
+body.kb-open .bottom-bar .err:empty { display: none; }

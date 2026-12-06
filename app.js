@@ -796,6 +796,11 @@ function addFromSearch() {
 const FRAME_MONTHS = { month: 1, quarter: 3, half: 6, year: 12 };
 const FRAME_BARS = { month: 6, quarter: 4, half: 4, year: 3 };
 let frame = 'month', periodIdx = 0, chartCat = 'all';
+// History filters: chosen by tapping a store, a category (pie, list or the Over time box) or a purchase. Tap again to clear.
+let fStore = null, fItem = null;
+const passes = (r, skip) => (skip === 'store' || !fStore || r.store === fStore) &&
+  (skip === 'cat' || chartCat === 'all' || logCat(r).id === chartCat) &&
+  (skip === 'item' || fItem === null || r.itemId === fItem);
 
 function nowMonthIndex() { const d = new Date(); return d.getFullYear() * 12 + d.getMonth(); }
 function currentPeriod(f) { return Math.floor(nowMonthIndex() / FRAME_MONTHS[f]); }
@@ -826,6 +831,7 @@ const logName = r => { const it = itemById(r.itemId); return it ? it.name : r.na
 function openHistory() {
   closeAll();
   periodIdx = currentPeriod(frame);
+  chartCat = 'all'; fStore = null; fItem = null;
   $('main-view').hidden = true;
   $('history-view').hidden = false;
   window.scrollTo(0, 0);
@@ -856,7 +862,7 @@ function pieSVG(slices, total) {
 function timeChart() {
   const n = FRAME_BARS[frame], idxs = [];
   for (let i = periodIdx - n + 1; i <= periodIdx; i++) idxs.push(i);
-  const vals = idxs.map(i => state.log.filter(r => inPeriod(r.date, frame, i) && (chartCat === 'all' || logCat(r).id === chartCat)).reduce((a, r) => a + r.price, 0));
+  const vals = idxs.map(i => state.log.filter(r => inPeriod(r.date, frame, i) && passes(r)).reduce((a, r) => a + r.price, 0));
   const mx = Math.max(1, ...vals);
   const W = 320, H = 140, top = 20, bot = 22, ph = H - top - bot, bw = W / n, barW = Math.min(34, bw * 0.55);
   const col = chartCat === 'all' ? 'var(--blue)' : 'var(--' + catById(chartCat).col + ')';
@@ -875,21 +881,25 @@ function timeChart() {
 
 function renderHistory() {
   const isCurrent = periodIdx === currentPeriod(frame);
-  const rows = state.log.filter(r => inPeriod(r.date, frame, periodIdx));
+  const inPer = state.log.filter(r => inPeriod(r.date, frame, periodIdx));
+  const rows = inPer.filter(r => passes(r));
+  const storeRows = inPer.filter(r => passes(r, 'store'));
+  const catRows = inPer.filter(r => passes(r, 'cat'));
   const total = rows.reduce((a, r) => a + r.price, 0);
   const trips = {};
   rows.forEach(r => { const k = r.date + '|' + r.store; (trips[k] = trips[k] || []).push(r); });
   const tripKeys = Object.keys(trips).sort().reverse();
   const byStore = {};
-  rows.forEach(r => { byStore[r.store] = (byStore[r.store] || 0) + r.price; });
+  storeRows.forEach(r => { byStore[r.store] = (byStore[r.store] || 0) + r.price; });
   const storeKeys = Object.keys(byStore).sort((a, b) => byStore[b] - byStore[a]);
   const storeMax = storeKeys.length ? byStore[storeKeys[0]] : 1;
   const byCat = {};
-  rows.forEach(r => { const c = logCat(r); byCat[c.id] = (byCat[c.id] || 0) + r.price; });
+  catRows.forEach(r => { const c = logCat(r); byCat[c.id] = (byCat[c.id] || 0) + r.price; });
+  const catTotal = catRows.reduce((a, r) => a + r.price, 0);
   const cats = Object.keys(byCat).map(id => ({ id, name: catById(id).name, v: byCat[id], col: catById(id).col })).sort((a, b) => b.v - a.v);
   const named = cats.filter(c => c.col !== 's0'), grey = cats.filter(c => c.col === 's0');
-  const slices = named.slice();
-  if (grey.length) slices.push({ name: grey.map(g => g.name).join(', '), v: grey.reduce((a, g) => a + g.v, 0), col: 's0' });
+  const slices = named.map(c => ({ ...c, ids: [c.id] }));
+  if (grey.length) slices.push({ name: grey.map(g => g.name).join(', '), v: grey.reduce((a, g) => a + g.v, 0), col: 's0', ids: grey.map(g => g.id) });
   const tc = timeChart();
 
   let h = '<button class="back" id="h-back">' + icon('chevL') + 'List</button><h1>History</h1>';
@@ -899,23 +909,33 @@ function renderHistory() {
     '<button class="arrow' + (isCurrent ? ' hide' : '') + '" id="h-next" aria-label="Next period">' + icon('chevR') + '</button></div>';
   h += '<div class="cards"><div class="card"><div class="k">Spent</div><div class="v">' + eur(total) + '</div></div><div class="card"><div class="k">Trips</div><div class="v">' + tripKeys.length + '</div></div><div class="card"><div class="k">Items</div><div class="v">' + rows.length + '</div></div></div>';
   h += '<div class="h-sec-head"><span>Over time</span><select id="h-cat" aria-label="Category for the over time chart"><option value="all">All categories</option>' + state.cats.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('') + '</select></div>' + tc.svg + '<div class="tip" id="h-ttip">&nbsp;</div>';
-  if (!rows.length) {
+  if (!inPer.length) {
     h += '<div class="h-empty">No purchases in this period.</div>';
   } else {
-    h += '<div class="sec">By store</div>';
-    storeKeys.forEach(s => {
-      h += '<div class="store-bar"><span title="' + esc(storeName(s)) + '">' + logo(s, true) + '</span><div class="track"><div class="fill" style="width:' + Math.max(6, Math.round(byStore[s] / storeMax * 100)) + '%"></div></div><span class="eu">' + eur(byStore[s]) + '</span></div>';
-    });
-    h += '<div class="sec">By category</div><div style="display:flex;justify-content:center;margin-top:6px;">' + pieSVG(slices, total) + '</div><div class="tip" id="h-ptip">&nbsp;</div><div>';
-    cats.forEach(c => { h += '<div class="lg"><span class="swatch" style="background:var(--' + c.col + ')"></span><span class="n">' + esc(c.name) + '</span><span class="pc">' + Math.round(c.v / total * 100) + '%</span><span class="eu">' + eur(c.v) + '</span></div>'; });
-    h += '</div><div class="sec">Trips</div>';
+    if (storeKeys.length) {
+      h += '<div class="sec">By store</div>';
+      storeKeys.forEach(s => {
+        const cls = fStore === s ? ' on' : fStore ? ' dim' : '';
+        h += '<div class="store-bar' + cls + '" data-store="' + s + '" role="button" tabindex="0" aria-label="' + esc(storeName(s)) + '"><span title="' + esc(storeName(s)) + '">' + logo(s, true) + '</span><div class="track"><div class="fill" style="width:' + Math.max(6, Math.round(byStore[s] / storeMax * 100)) + '%"></div></div><span class="eu">' + eur(byStore[s]) + '</span></div>';
+      });
+    }
+    if (cats.length) {
+      h += '<div class="sec">By category</div><div style="display:flex;justify-content:center;margin-top:6px;">' + pieSVG(slices, catTotal) + '</div><div class="tip" id="h-ptip">&nbsp;</div><div>';
+      cats.forEach(c => {
+        const cls = chartCat === c.id ? ' on' : chartCat !== 'all' ? ' dim' : '';
+        h += '<div class="lg' + cls + '" data-cat="' + c.id + '" role="button" tabindex="0"><span class="swatch" style="background:var(--' + c.col + ')"></span><span class="n">' + esc(c.name) + '</span><span class="pc">' + Math.round(c.v / catTotal * 100) + '%</span><span class="eu">' + eur(c.v) + '</span></div>';
+      });
+      h += '</div>';
+    }
+    h += '<div class="sec">Trips</div>';
+    if (!rows.length) h += '<div class="h-empty">No purchases match.</div>';
     tripKeys.forEach(k => {
       const [d, s] = k.split('|'), t = trips[k], sum = t.reduce((a, r) => a + r.price, 0);
       h += '<div class="trip-head"><span title="' + esc(storeName(s)) + '">' + logo(s, true) + '</span><span class="d">' + shortDate(d) + '</span><span class="t">' + eur(sum) + '</span></div>';
       t.forEach(r => {
         const up = '<div class="up">' + perUnitText(perUnit(unitPriceOf(r), r.size, r.unit)) + '</div>';
         h += '<div class="sw" data-log="' + r.id + '"><div class="sw-bg del">' + icon('trash') + 'Delete</div><div class="sw-bg edit">Edit' + icon('pencil') + '</div>' +
-          '<div class="hr" tabindex="0" aria-label="' + esc(logName(r)) + '. Swipe left to edit, swipe right to delete"><span class="n">' + esc(logName(r)) + ' <span class="q">' + amountLabel(r.count, r.size, r.unit) + '</span></span><span class="p">' + eur(r.price) + up + '</span></div></div>';
+          '<div class="hr' + (fItem === r.itemId ? ' on' : '') + '" tabindex="0" aria-label="' + esc(logName(r)) + '. Tap to show only this item, swipe left to edit, swipe right to delete"><span class="n">' + esc(logName(r)) + ' <span class="q">' + amountLabel(r.count, r.size, r.unit) + '</span></span><span class="p">' + eur(r.price) + up + '</span></div></div>';
       });
     });
   }
@@ -928,6 +948,7 @@ function renderHistory() {
     attachSwipe(w.querySelector('.hr'), {
       leftBg: w.querySelector('.edit'), rightBg: w.querySelector('.del'),
       onLeft: () => editPurchasePopup(id), onRight: () => deletePurchasePopup(id),
+      onTap: () => { const r = logById(id); if (!r) return; fItem = fItem === r.itemId ? null : r.itemId; renderHistory(); },
     });
   });
   $('h-frame').value = frame;
@@ -938,6 +959,8 @@ function renderHistory() {
   $('h-next').onclick = () => { if (periodIdx < currentPeriod(frame)) { periodIdx++; renderHistory(); } };
   $('h-name').onclick = () => { periodIdx = currentPeriod(frame); renderHistory(); };
   $('h-cat').onchange = e => { chartCat = e.target.value; renderHistory(); };
+  H.querySelectorAll('[data-store]').forEach(el => { el.onclick = () => { fStore = fStore === el.dataset.store ? null : el.dataset.store; renderHistory(); }; });
+  H.querySelectorAll('.lg[data-cat]').forEach(el => { el.onclick = () => { chartCat = chartCat === el.dataset.cat ? 'all' : el.dataset.cat; renderHistory(); }; });
   const ttip = $('h-ttip');
   H.querySelectorAll('.tc .hit').forEach(r => {
     const k = +r.dataset.k;
@@ -949,12 +972,20 @@ function renderHistory() {
   const ptip = $('h-ptip');
   if (ptip) {
     const parts = H.querySelectorAll('.pie [data-i]');
+    // A chosen category keeps its slice bright and dims the rest.
+    const rest = () => parts.forEach(q => q.classList.toggle('dim', chartCat !== 'all' && !slices[+q.dataset.i].ids.includes(chartCat)));
+    rest();
     parts.forEach(p => {
       const s = slices[+p.dataset.i];
-      const on = () => { parts.forEach(q => q.classList.toggle('dim', q !== p)); ptip.textContent = s.name + ' · ' + eur(s.v) + ' · ' + Math.round(s.v / total * 100) + '%'; };
-      p.addEventListener('mouseenter', on);
-      p.addEventListener('click', on);
-      p.addEventListener('mouseleave', () => { parts.forEach(q => q.classList.remove('dim')); ptip.innerHTML = '&nbsp;'; });
+      const show = () => { ptip.textContent = s.name + ' · ' + eur(s.v) + ' · ' + Math.round(s.v / catTotal * 100) + '%'; };
+      p.addEventListener('mouseenter', show);
+      p.addEventListener('mouseleave', () => { ptip.innerHTML = '&nbsp;'; });
+      p.addEventListener('click', () => {
+        // The shared grey slice holds several small categories: pick one of those from the list under the pie.
+        if (s.ids.length !== 1) { show(); return; }
+        chartCat = chartCat === s.ids[0] ? 'all' : s.ids[0];
+        renderHistory();
+      });
     });
   }
 }
@@ -1051,7 +1082,7 @@ function init() {
   $('tab-all').onclick = () => { view = 'all'; render(); };
   $('history-btn').onclick = openHistory;
   const S = $('search');
-  S.oninput = () => { query = S.value; $('add-err').textContent = ''; render(); };
+  S.oninput = () => { query = S.value; $('add-err').textContent = ''; render(); window.scrollTo(0, 0); };
   S.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addFromSearch(); } };
   $('search-clear').onclick = () => { query = ''; S.value = ''; $('add-err').textContent = ''; render(); S.focus(); };
   $('add-btn').onclick = addFromSearch;
@@ -1061,6 +1092,7 @@ function init() {
     const place = () => {
       const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
       $('bottom-bar').style.transform = kb > 1 ? 'translateY(' + (-kb) + 'px)' : '';
+      document.body.classList.toggle('kb-open', kb > 1);
       $('toast').style.transform = kb > 1 ? 'translateY(' + (-kb) + 'px)' : '';
     };
     vv.addEventListener('resize', place);
