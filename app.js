@@ -1082,21 +1082,25 @@ function init() {
   $('tab-all').onclick = () => { view = 'all'; render(); };
   $('history-btn').onclick = openHistory;
   const S = $('search');
-  S.oninput = () => { query = S.value; $('add-err').textContent = ''; render(); window.scrollTo(0, 0); };
+  S.oninput = () => { query = S.value; $('add-err').textContent = ''; render(); $('list').scrollTop = 0; };
   S.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addFromSearch(); } };
   $('search-clear').onclick = () => { query = ''; S.value = ''; $('add-err').textContent = ''; render(); S.focus(); };
   $('add-btn').onclick = addFromSearch;
-  // iPhone: the keyboard covers the bottom of the page instead of shrinking it, so lift the bar by the keyboard's height.
+  // iPhone: the keyboard covers the page instead of shrinking it, and iOS slides the page under it.
+  // Keep the main screen exactly the size and position of the visible area so the bar stays put.
   const vv = window.visualViewport;
   if (vv) {
     const place = () => {
+      const mv = $('main-view');
+      mv.style.setProperty('--vvh', vv.height + 'px');
+      mv.style.transform = vv.offsetTop > 0.5 ? 'translateY(' + vv.offsetTop + 'px)' : '';
       const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-      $('bottom-bar').style.transform = kb > 1 ? 'translateY(' + (-kb) + 'px)' : '';
-      document.body.classList.toggle('kb-open', kb > 1);
       $('toast').style.transform = kb > 1 ? 'translateY(' + (-kb) + 'px)' : '';
+      document.body.classList.toggle('kb-open', kb > 1);
     };
     vv.addEventListener('resize', place);
     vv.addEventListener('scroll', place);
+    place();
   }
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTop(); });
   render();
