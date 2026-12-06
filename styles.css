@@ -272,3 +272,7 @@ input.field[type="date"] { appearance: none; -webkit-appearance: none; text-alig
 /* Keyboard open (iPhone): no home-indicator padding or empty error line under the search bar */
 body.kb-open .bottom-bar { padding-bottom: 6px; }
 body.kb-open .bottom-bar .err:empty { display: none; }
+
+/* iPhone keyboard: iOS ends the visible area above its floating ^ v ✓ toolbar, which is see-through.
+   Fill everything under the bar with the background so the list doesn't show through there. */
+.bottom-bar::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 70vh; background: var(--bg); pointer-events: none; }
