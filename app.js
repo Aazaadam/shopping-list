@@ -1175,10 +1175,21 @@ function receiptStart(date, store) {
     ov.querySelector('.ok').onclick = closeTop;
     return;
   }
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = 'image/*';
-  input.onchange = () => { if (input.files && input.files[0]) receiptRead(input.files[0], date, store); };
+  // iPhone Safari only reports the chosen photo if the picker is part of the page, so it stays in the page (hidden).
+  let input = $('receipt-input');
+  if (!input) {
+    input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.id = 'receipt-input';
+    input.style.cssText = 'position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0;';
+    document.body.appendChild(input);
+  }
+  input.value = '';
+  input.onchange = () => {
+    const f = input.files && input.files[0];
+    if (f) receiptRead(f, date, store);
+  };
   input.click();
 }
 
@@ -1224,7 +1235,7 @@ async function receiptRead(file, date, store) {
     e.querySelector('.ok').onclick = closeTop;
   };
   let image;
-  try { image = await shrinkPhoto(file); } catch (e) { fail('That photo couldn\'t be opened.'); return; }
+  try { image = await shrinkPhoto(file); } catch (e) { fail('That photo couldn\'t be opened. Try taking a new photo, or choose it again.'); return; }
   const purchases = trip.map(r => ({ id: r.id, name: logName(r), count: r.count, size: r.size, unit: r.unit, price: r.price }));
   let j;
   try {
