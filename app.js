@@ -1225,10 +1225,26 @@ const RECEIPT_ERRORS = {
 async function receiptRead(file, date, store) {
   const trip = state.log.filter(r => r.date === date && r.store === store);
   if (!trip.length) return;
-  const ov = openPopup('<div class="pop-title">Reading receipt…</div><div class="pop-text">This takes about half a minute.</div><div class="btns"><button class="btn cancel">Cancel</button></div>');
+  const ov = openPopup('<div class="pop-title">Reading receipt</div>' +
+    '<div class="pbar" role="progressbar" aria-label="Reading receipt"><div class="pdot"></div></div>' +
+    '<div class="pstep">Preparing photo…</div><div class="btns"><button class="btn cancel">Cancel</button></div>');
+  // A blue dot slides back and forth while waiting; the text below says which step it's on.
+  const stepEl = ov.querySelector('.pstep');
+  let timer = null;
+  const step = text => { stepEl.textContent = text; };
+  const creep = () => {
+    const started = Date.now();
+    timer = setInterval(() => {
+      const s = (Date.now() - started) / 1000;
+      if (s > 8) step('Claude is reading the receipt…');
+      if (s > 25) step('Matching it to your purchases…');
+      if (s > 45) step('Almost there…');
+    }, 500);
+  };
   let cancelled = false;
-  ov.querySelector('.cancel').onclick = () => { cancelled = true; closeTop(); };
+  ov.querySelector('.cancel').onclick = () => { cancelled = true; clearInterval(timer); closeTop(); };
   const fail = msg => {
+    clearInterval(timer);
     if (cancelled) return;
     closeTop();
     const e = openPopup('<div class="pop-title">Receipt check</div><div class="pop-text">' + esc(msg) + '</div><div class="btns"><button class="btn primary ok">OK</button></div>');
@@ -1236,7 +1252,10 @@ async function receiptRead(file, date, store) {
   };
   let image;
   try { image = await shrinkPhoto(file); } catch (e) { fail('That photo couldn\'t be opened. Try taking a new photo, or choose it again.'); return; }
+  if (cancelled) return;
+  step('Sending to your Google Sheet…');
   const purchases = trip.map(r => ({ id: r.id, name: logName(r), count: r.count, size: r.size, unit: r.unit, price: r.price }));
+  creep();
   let j;
   try {
     const res = await fetch(sheetUrl, { method: 'POST', body: JSON.stringify({ action: 'receipt', image, mediaType: 'image/jpeg', purchases }) });
@@ -1244,6 +1263,7 @@ async function receiptRead(file, date, store) {
   } catch (e) { fail('Couldn\'t reach your Google Sheet. Check your connection and try again.'); return; }
   if (cancelled) return;
   if (!j.ok) { fail(RECEIPT_ERRORS[j.error] || ('Something went wrong: ' + j.error)); return; }
+  clearInterval(timer);
   closeTop();
   receiptReview(trip, j.result || {});
 }

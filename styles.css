@@ -244,6 +244,11 @@ select.field { appearance: auto; }
 .trip-head .rcpt { border: none; background: var(--bg2); color: var(--text2); width: 30px; height: 30px; border-radius: 8px; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 17px; flex-shrink: 0; }
 
 /* Receipt check */
+.pbar { position: relative; height: 12px; border-radius: 6px; background: var(--bg2); overflow: hidden; margin: 20px 4px 10px; }
+.pdot { position: absolute; top: 0; left: 0; width: 12px; height: 12px; border-radius: 50%; background: #2a78d6; animation: pdot 1.4s ease-in-out infinite alternate; }
+@keyframes pdot { from { left: 0; } to { left: calc(100% - 12px); } }
+@media (prefers-reduced-motion: reduce) { .pdot { animation-duration: 3s; } }
+.pstep { font-size: 13px; color: var(--text2); text-align: center; min-height: 18px; margin-bottom: 14px; }
 .rc-sum { font-size: 14px; color: var(--text2); text-align: center; margin: 6px 0 10px; }
 .rc-list { display: flex; flex-direction: column; gap: 8px; }
 .rc-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 11px; background: var(--bg2); }
