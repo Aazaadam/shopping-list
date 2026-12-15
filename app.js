@@ -37,19 +37,59 @@ function fillIcons(root) {
 }
 
 /* ---------- Store logos (real logo files from Wikimedia Commons, in icons/stores) ---------- */
-// Lidl and Aldi appear in two countries, so a small flag tells them apart.
-const FLAG_NL = '<span class="flag"><i style="background:#AE1C28"></i><i style="background:#fff"></i><i style="background:#21468B"></i></span>';
-const FLAG_DE = '<span class="flag"><i style="background:#000"></i><i style="background:#DD0000"></i><i style="background:#FFCE00"></i></span>';
-const FLAGS = { nl: FLAG_NL, de: FLAG_DE };
+// Stores in more than one country get a small flag to tell them apart.
+// Flags are drawn on a 4 × 3 grid: three stripes, or a cross for Finland and Switzerland.
+const stripes = (vertical, cols) => cols.map((c, i) => vertical
+  ? '<rect x="' + (i * 4 / 3) + '" y="0" width="' + (4 / 3 + 0.01) + '" height="3" fill="' + c + '"/>'
+  : '<rect x="0" y="' + i + '" width="4" height="1.01" fill="' + c + '"/>').join('');
+const FLAG_ART = {
+  nl: stripes(false, ['#AE1C28', '#fff', '#21468B']),
+  de: stripes(false, ['#000', '#DD0000', '#FFCE00']),
+  be: stripes(true, ['#000', '#FDDA24', '#EF3340']),
+  at: stripes(false, ['#C8102E', '#fff', '#C8102E']),
+  ch: '<rect width="4" height="3" fill="#DA291C"/><rect x="1.7" y="0.5" width="0.6" height="2" fill="#fff"/><rect x="1" y="1.2" width="2" height="0.6" fill="#fff"/>',
+  lu: stripes(false, ['#EF3340', '#fff', '#00A3E0']),
+  it: stripes(true, ['#009246', '#fff', '#CE2B37']),
+  fi: '<rect width="4" height="3" fill="#fff"/><rect x="1.1" y="0" width="0.7" height="3" fill="#002F6C"/><rect x="0" y="1.15" width="4" height="0.7" fill="#002F6C"/>',
+  fr: stripes(true, ['#0055A4', '#fff', '#EF4135']),
+};
+// The countries you can give your own stores, in the order they're offered.
+const COUNTRIES = [
+  ['nl', 'Netherlands'], ['de', 'Germany'], ['be', 'Belgium'], ['fr', 'France'], ['lu', 'Luxembourg'],
+  ['at', 'Austria'], ['ch', 'Switzerland'], ['it', 'Italy'], ['fi', 'Finland'],
+];
+const flag = code => FLAG_ART[code] ? '<span class="flag"><svg viewBox="0 0 4 3" preserveAspectRatio="none">' + FLAG_ART[code] + '</svg></span>' : '';
+
+// Your own stores (added in Choose store) live in your saved data, not in data.js, so only you see them.
+// They come after the built-in stores and before "Other".
+function allStores() {
+  const builtIn = STORES.filter(s => s.id !== 'other');
+  return builtIn.concat(state.stores || [], STORES.filter(s => s.id === 'other'));
+}
+const findStore = id => allStores().find(s => s.id === id);
+// Dark text on light colours, white text on dark ones.
+function textOn(hex) {
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 170 ? '#1d1d1b' : '#fff';
+}
 function logo(storeId, small) {
-  const s = STORES.find(x => x.id === storeId);
+  const s = findStore(storeId);
   const cls = 'logo' + (small ? ' sm' : '');
+  if (s && s.color) {
+    const letter = Array.from(s.name.trim())[0] || '?';
+    return '<span class="' + cls + ' letter" style="background:' + s.color + ';color:' + textOn(s.color) + '">' + esc(letter.toUpperCase()) + flag(s.country) + '</span>';
+  }
   if (!s || !s.logo) {
     return '<span class="' + cls + ' other">' + icon('dots') + (small ? '' : '<span class="other-t">Other</span>') + '</span>';
   }
-  return '<span class="' + cls + ' img"><img src="icons/stores/' + s.logo + '.svg" alt="" draggable="false">' + (FLAGS[s.flag] || '') + '</span>';
+  return '<span class="' + cls + ' img"><img src="icons/stores/' + s.logo + '.svg" alt="" draggable="false">' + flag(s.flag) + '</span>';
 }
-const storeName = id => (STORES.find(s => s.id === id) || { name: 'Other store' }).name;
+const storeName = id => {
+  const s = findStore(id);
+  if (!s) return 'Other store';
+  const c = s.country && COUNTRIES.find(x => x[0] === s.country);
+  return c ? s.name + ' (' + c[1] + ')' : s.name;
+};
 
 /* ---------- Helpers ---------- */
 const $ = id => document.getElementById(id);
@@ -138,7 +178,7 @@ let state;
 
 // A fresh install starts with the categories only. Products come from your Google Sheet (or you add them).
 function emptyState() {
-  return { version: 1, cats: CATEGORIES.map(c => ({ ...c })), items: [], store: 'lidl-nl', log: [], nextId: 1, updatedAt: 0 };
+  return { version: 1, cats: CATEGORIES.map(c => ({ ...c })), items: [], stores: [], store: 'lidl-nl', log: [], nextId: 1, updatedAt: 0 };
 }
 function load() {
   try {
@@ -176,8 +216,12 @@ function normalize(s) {
     size: (r.size === '' || r.size == null) ? null : num(r.size, null), unit: String(r.unit || ''), price: num(r.price, 0),
     unitPrice: (r.unitPrice === '' || r.unitPrice == null) ? null : num(r.unitPrice, null),
   }));
-  out.store = STORES.some(x => x.id === s.store) ? s.store : 'lidl-nl';
-  const maxId = Math.max(0, ...out.items.map(i => i.id), ...out.log.map(r => r.id), ...out.cats.map(c => parseInt(String(c.id).replace(/^c/, ''), 10) || 0));
+  const colorOk = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
+  out.stores = (s.stores || []).filter(x => x && x.id && x.name && colorOk(x.color)).map(x => ({
+    id: String(x.id), name: String(x.name).slice(0, 30), country: COUNTRIES.some(c => c[0] === x.country) ? String(x.country) : '', color: String(x.color).toLowerCase(),
+  }));
+  out.store = (STORES.some(x => x.id === s.store) || out.stores.some(x => x.id === s.store)) ? s.store : 'lidl-nl';
+  const maxId = Math.max(0, ...out.items.map(i => i.id), ...out.stores.map(x => parseInt(x.id.replace(/^my-/, ''), 10) || 0), ...out.log.map(r => r.id), ...out.cats.map(c => parseInt(String(c.id).replace(/^c/, ''), 10) || 0));
   out.nextId = Math.max(num(s.nextId, 1), maxId + 1);
   out.updatedAt = num(s.updatedAt, 0);
   return out;
@@ -215,10 +259,17 @@ async function pullFrom(url) {
   const res = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=load');
   const j = await res.json();
   if (!j.ok) throw new Error(j.error || 'load failed');
-  return normalize(j.state || {});
+  const remote = normalize(j.state || {});
+  // A sheet whose script predates "your own stores" sends none back: keep the phone's stores then.
+  if (!Array.isArray((j.state || {}).stores)) { remote.stores = null; remote.store = String((j.state || {}).store || remote.store); }
+  return remote;
 }
 // Decide which copy wins: an empty phone always takes the sheet; otherwise the newer one wins.
 function adoptOrPush(remote) {
+  if (remote.stores === null) {
+    remote.stores = state.stores;
+    if (!remote.stores.some(x => x.id === remote.store) && !STORES.some(x => x.id === remote.store)) remote.store = 'lidl-nl';
+  }
   const localEmpty = !state.items.length && !state.log.length;
   const remoteEmpty = !remote.items.length && !remote.log.length;
   if (localEmpty && !remoteEmpty) { state = remote; writeLocal(); refreshViews(); return; }
@@ -636,19 +687,71 @@ function storePopup(minHeight, onPick, selected) {
   ov.querySelector('.store-grid').style.flex = '1';
   ov.querySelector('.store-grid').style.alignContent = 'center';
   const g = ov.querySelector('.store-grid');
-  STORES.forEach(s => {
+  const pick = id => {
+    if (selected === undefined) { state.store = id; save(); closeTop(); onPick(); }
+    else { closeTop(); onPick(id); }
+  };
+  allStores().forEach(s => {
     const b = document.createElement('button');
     b.className = s.id === current ? 'on' : '';
-    b.title = s.name;
-    b.setAttribute('aria-label', s.name);
+    b.title = storeName(s.id);
+    b.setAttribute('aria-label', storeName(s.id));
     b.innerHTML = logo(s.id);
-    b.onclick = () => {
-      if (selected === undefined) { state.store = s.id; save(); closeTop(); onPick(); }
-      else { closeTop(); onPick(s.id); }
-    };
+    b.onclick = () => pick(s.id);
     g.appendChild(b);
   });
+  const add = document.createElement('button');
+  add.setAttribute('aria-label', 'Add a store');
+  add.innerHTML = '<span class="logo add">' + icon('plus') + '<span class="other-t">Add</span></span>';
+  add.onclick = () => addStorePopup(pick);
+  g.appendChild(add);
   ov.querySelector('.cancel').onclick = closeTop;
+}
+
+// Add one of your own stores: a name, a country and a colour. Its logo is the first letter of the name.
+const STORE_COLORS = ['#e53935', '#f4511e', '#fb8c00', '#fdd835', '#7cb342', '#2e7d32', '#00897b', '#039be5',
+  '#1e3a8a', '#5e35b1', '#d81b60', '#6d4c41', '#546e7a', '#1d1d1b'];
+function addStorePopup(onAdded) {
+  const o = { country: 'nl', color: STORE_COLORS[7] };
+  const ov = openPopup(
+    '<div class="pop-head"><span class="add-preview"></span><div class="pop-title">Add a store</div></div>' +
+    '<div class="lb">Name</div><input class="field nm" placeholder="Carrefour" maxlength="30" autocomplete="off" autocapitalize="words">' +
+    '<div class="lb">Country</div><div class="country-grid">' +
+      COUNTRIES.map(([c, n]) => '<button class="country" data-c="' + c + '">' + flag(c) + '<span>' + n + '</span></button>').join('') + '</div>' +
+    '<div class="lb">Logo colour</div><div class="color-grid">' +
+      STORE_COLORS.map(c => '<button class="sw" data-col="' + c + '" style="background:' + c + '" aria-label="Colour ' + c + '"></button>').join('') +
+      '<label class="sw custom" aria-label="Pick any colour"><input type="color" value="#039be5">' + icon('plus') + '</label></div>' +
+    '<div class="hint">Only you see stores you add.</div>' +
+    '<div class="perr"></div><div class="btns"><button class="btn cancel">Cancel</button><button class="btn primary ok">Add</button></div>');
+  const q = s => ov.querySelector(s);
+  const nm = q('.nm'), err = q('.perr'), prev = q('.add-preview'), custom = q('.custom'), picker = q('input[type="color"]');
+  const draw = () => {
+    const letter = Array.from(nm.value.trim())[0] || '?';
+    prev.innerHTML = '<span class="logo letter" style="background:' + o.color + ';color:' + textOn(o.color) + '">' + esc(letter.toUpperCase()) + flag(o.country) + '</span>';
+    ov.querySelectorAll('.country').forEach(b => b.classList.toggle('on', b.dataset.c === o.country));
+    let preset = false;
+    ov.querySelectorAll('.sw[data-col]').forEach(b => { const on = b.dataset.col === o.color; b.classList.toggle('on', on); preset = preset || on; });
+    custom.classList.toggle('on', !preset);
+    if (!preset) { custom.style.background = o.color; custom.style.color = textOn(o.color); }
+  };
+  ov.querySelectorAll('.country').forEach(b => { b.onclick = () => { o.country = b.dataset.c; err.textContent = ''; draw(); }; });
+  ov.querySelectorAll('.sw[data-col]').forEach(b => { b.onclick = () => { o.color = b.dataset.col; draw(); }; });
+  picker.oninput = () => { o.color = picker.value.toLowerCase(); draw(); };
+  nm.oninput = () => { err.textContent = ''; draw(); };
+  q('.cancel').onclick = closeTop;
+  q('.ok').onclick = () => {
+    const name = nm.value.trim().replace(/\s+/g, ' ');
+    if (!name) { err.textContent = 'Give the store a name.'; nm.focus(); return; }
+    const same = allStores().find(s => s.name.toLowerCase() === name.toLowerCase() && (s.country || s.flag || '') === o.country);
+    if (same) { err.textContent = 'You already have ' + storeName(same.id) + '.'; return; }
+    const s = { id: 'my-' + state.nextId++, name, country: o.country, color: o.color };
+    state.stores.push(s);
+    save();
+    closeTop();
+    onAdded(s.id);
+  };
+  draw();
+  setTimeout(() => nm.focus(), 50);
 }
 
 function deletePopup(it) {

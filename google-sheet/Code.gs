@@ -6,8 +6,9 @@
  * (History → Google Sheet → Connect). Keep that link private: anyone who has it can read and
  * change this sheet.
  *
- * The sheet has four tabs. You can read and analyse them freely; the app rewrites
- * Categories, Products and Settings, and Purchases, every time something changes.
+ * The sheet has five tabs. You can read and analyse them freely; the app rewrites
+ * Categories, Products, Purchases, My stores and Settings every time something changes.
+ * My stores holds the stores you added yourself in the app (name, country, logo colour).
  */
 
 const TABLES = {
@@ -17,6 +18,7 @@ const TABLES = {
   Purchases: [['id', 'ID'], ['date', 'Date'], ['store', 'Store'], ['itemId', 'Product ID'], ['name', 'Product'],
     ['cat', 'Category ID'], ['count', 'Count'], ['size', 'Size'], ['unit', 'Unit'], ['price', 'Price (€)'],
     ['unitPrice', 'Unit price (€)']],
+  'My stores': [['id', 'ID'], ['name', 'Name'], ['country', 'Country'], ['color', 'Logo colour']],
 };
 
 function doGet(e) {
@@ -46,7 +48,8 @@ function doPost(e) {
 
 function readState() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const state = { cats: readTable(ss, 'Categories'), items: readTable(ss, 'Products'), log: readTable(ss, 'Purchases') };
+  const state = { cats: readTable(ss, 'Categories'), items: readTable(ss, 'Products'), log: readTable(ss, 'Purchases'),
+    stores: readTable(ss, 'My stores') };
   const settings = sheet(ss, 'Settings').getDataRange().getValues();
   settings.slice(1).forEach(row => {
     if (row[0] === 'store') state.store = String(row[1]);
@@ -61,6 +64,7 @@ function writeState(state) {
   writeTable(ss, 'Categories', state.cats || []);
   writeTable(ss, 'Products', state.items || []);
   writeTable(ss, 'Purchases', state.log || []);
+  writeTable(ss, 'My stores', state.stores || []);
   const s = sheet(ss, 'Settings');
   s.clearContents();
   s.getRange(1, 1, 4, 2).setValues([
