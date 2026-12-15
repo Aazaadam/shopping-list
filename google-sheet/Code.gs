@@ -234,7 +234,7 @@ function readReceipt(body) {
   if (code === 429 || code === 529 || code >= 500) return { ok: false, error: 'busy' };
   if (code !== 200 || !data) return { ok: false, error: (data && data.error && data.error.message) || ('HTTP ' + code) };
   if (data.stop_reason === 'refusal') return { ok: false, error: 'refused' };
-  Logger.log('Receipt read by ' + data.model + ': ' + JSON.stringify(data.usage || {}));
+  console.log('Receipt read by ' + data.model + ': ' + JSON.stringify(data.usage || {})); // console.log shows under Executions
   if (data.stop_reason === 'max_tokens') return { ok: false, error: 'too_long' };
   const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
   try {
