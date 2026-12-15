@@ -719,8 +719,8 @@ function addStorePopup(onAdded) {
     '<div class="lb">Country</div><div class="country-grid">' +
       COUNTRIES.map(([c, n]) => '<button class="country" data-c="' + c + '">' + flag(c) + '<span>' + n + '</span></button>').join('') + '</div>' +
     '<div class="lb">Logo colour</div><div class="color-grid">' +
-      STORE_COLORS.map(c => '<button class="sw" data-col="' + c + '" style="background:' + c + '" aria-label="Colour ' + c + '"></button>').join('') +
-      '<label class="sw custom" aria-label="Pick any colour"><input type="color" value="#039be5">' + icon('plus') + '</label></div>' +
+      STORE_COLORS.map(c => '<button class="colsw" data-col="' + c + '" style="background:' + c + '" aria-label="Colour ' + c + '"></button>').join('') +
+      '<label class="colsw custom" aria-label="Pick any colour"><input type="color" value="#039be5">' + icon('plus') + '</label></div>' +
     '<div class="hint">Only you see stores you add.</div>' +
     '<div class="perr"></div><div class="btns"><button class="btn cancel">Cancel</button><button class="btn primary ok">Add</button></div>');
   const q = s => ov.querySelector(s);
@@ -730,12 +730,12 @@ function addStorePopup(onAdded) {
     prev.innerHTML = '<span class="logo letter" style="background:' + o.color + ';color:' + textOn(o.color) + '">' + esc(letter.toUpperCase()) + flag(o.country) + '</span>';
     ov.querySelectorAll('.country').forEach(b => b.classList.toggle('on', b.dataset.c === o.country));
     let preset = false;
-    ov.querySelectorAll('.sw[data-col]').forEach(b => { const on = b.dataset.col === o.color; b.classList.toggle('on', on); preset = preset || on; });
+    ov.querySelectorAll('.colsw[data-col]').forEach(b => { const on = b.dataset.col === o.color; b.classList.toggle('on', on); preset = preset || on; });
     custom.classList.toggle('on', !preset);
     if (!preset) { custom.style.background = o.color; custom.style.color = textOn(o.color); }
   };
   ov.querySelectorAll('.country').forEach(b => { b.onclick = () => { o.country = b.dataset.c; err.textContent = ''; draw(); }; });
-  ov.querySelectorAll('.sw[data-col]').forEach(b => { b.onclick = () => { o.color = b.dataset.col; draw(); }; });
+  ov.querySelectorAll('.colsw[data-col]').forEach(b => { b.onclick = () => { o.color = b.dataset.col; draw(); }; });
   picker.oninput = () => { o.color = picker.value.toLowerCase(); draw(); };
   nm.oninput = () => { err.textContent = ''; draw(); };
   q('.cancel').onclick = closeTop;
