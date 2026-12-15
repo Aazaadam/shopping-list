@@ -14,6 +14,9 @@
  * Claude to read it. It needs your own Anthropic API key, kept in this script only:
  * Project Settings (gear icon) → Script Properties → Add script property,
  * name ANTHROPIC_API_KEY, value your key. Then Deploy → Manage deployments → Edit → New version.
+ * To pick the model that reads receipts, add a script property RECEIPT_MODEL with one of:
+ * claude-opus-5-5 (best, the default), claude-sonnet-5-5 (about half the cost), claude-haiku-5-5 (cheapest).
+ * Changing it takes effect right away, without a new deployment.
  */
 
 const TABLES = {
@@ -128,7 +131,9 @@ function testReceiptSetup() {
     muteHttpExceptions: true,
   });
   const code = res.getResponseCode();
-  if (code === 200) Logger.log('All good: the script can reach Claude and your key works.');
+  const model = String(PropertiesService.getScriptProperties().getProperty('RECEIPT_MODEL') || '').trim();
+  if (code === 200) Logger.log('All good: the script can reach Claude and your key works. Receipts are read by ' +
+    (RECEIPT_MODELS.indexOf(model) >= 0 ? model : 'claude-opus-5-5 (the default)') + '.');
   else if (code === 401 || code === 403) Logger.log('The key was not accepted. Check ANTHROPIC_API_KEY in Script Properties.');
   else Logger.log('Claude answered with HTTP ' + code + ': ' + res.getContentText().slice(0, 300));
 }
@@ -190,17 +195,21 @@ const RECEIPT_PROMPT = [
   'My purchases (id, name, count, size of each, price paid in €):',
 ].join('\n');
 
+const RECEIPT_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+
 function readReceipt(body) {
-  const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
+  const props = PropertiesService.getScriptProperties();
+  const key = props.getProperty('ANTHROPIC_API_KEY');
+  const wanted = String(props.getProperty('RECEIPT_MODEL') || '').trim();
+  const model = RECEIPT_MODELS.indexOf(wanted) >= 0 ? wanted : 'claude-opus-5-5';
   if (!key) return { ok: false, error: 'no_key' };
   if (!body.image || !Array.isArray(body.purchases)) return { ok: false, error: 'bad request' };
   const list = body.purchases.map(p => p.id + ' | ' + p.name + ' | ' + p.count + ' | ' +
     (p.size ? p.size + ' ' + p.unit : '-') + ' | ' + Number(p.price).toFixed(2)).join('\n');
   const request = {
-    model: 'claude-opus-5-5',
+    model: model,
     max_tokens: 16000,
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: RECEIPT_SCHEMA } },
-    fallbacks: 'default',
     messages: [{
       role: 'user',
       content: [
@@ -212,12 +221,10 @@ function readReceipt(body) {
   const res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
     method: 'post',
     contentType: 'application/json',
-    headers: {
-      'x-api-key': key,
-      'anthropic-version': '2026-10-21',
-      'anthropic-beta': 'server-side-fallback-2026-07-01',
-    },
-    payload: JSON.stringify(request),
+    headers: model === 'claude-haiku-5-5'
+      ? { 'x-api-key': key, 'anthropic-version': '2026-10-21' }
+      : { 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
+    payload: JSON.stringify(fallbackFor(model, request)),
     muteHttpExceptions: true,
   });
   const code = res.getResponseCode();
@@ -227,6 +234,7 @@ function readReceipt(body) {
   if (code === 429 || code === 529 || code >= 500) return { ok: false, error: 'busy' };
   if (code !== 200 || !data) return { ok: false, error: (data && data.error && data.error.message) || ('HTTP ' + code) };
   if (data.stop_reason === 'refusal') return { ok: false, error: 'refused' };
+  Logger.log('Receipt read by ' + data.model + ': ' + JSON.stringify(data.usage || {}));
   if (data.stop_reason === 'max_tokens') return { ok: false, error: 'too_long' };
   const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
   try {
@@ -234,4 +242,10 @@ function readReceipt(body) {
   } catch (err) {
     return { ok: false, error: 'unreadable' };
   }
+}
+
+// Opus and Sonnet can hand a refused photo to another Claude model automatically; Haiku has no such option.
+function fallbackFor(model, request) {
+  if (model !== 'claude-haiku-5-5') request.fallbacks = 'default';
+  return request;
 }
