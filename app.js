@@ -42,7 +42,7 @@ const FLAG_NL = '<span class="flag"><i style="background:#AE1C28"></i><i style="
 const FLAG_DE = '<span class="flag"><i style="background:#000"></i><i style="background:#DD0000"></i><i style="background:#FFCE00"></i></span>';
 const LOGO_FILE = {
   'lidl-nl': ['lidl', FLAG_NL], 'lidl-de': ['lidl', FLAG_DE], 'ah': ['ah', ''], 'jumbo': ['jumbo', ''],
-  'aldi-nl': ['aldi', FLAG_NL], 'kruidvat': ['kruidvat', ''], 'etos': ['etos', ''], 'dm-de': ['dm', FLAG_DE], 'amazon': ['amazon', ''],
+  'aldi-nl': ['aldi', FLAG_NL], 'aldi-de': ['aldi', FLAG_DE], 'kruidvat': ['kruidvat', ''], 'etos': ['etos', ''], 'dm-de': ['dm', FLAG_DE], 'amazon': ['amazon', ''],
 };
 function logo(storeId, small) {
   const f = LOGO_FILE[storeId];

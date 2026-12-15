@@ -23,6 +23,7 @@ const STORES = [
   { id: 'ah',       name: 'Albert Heijn' },
   { id: 'jumbo',    name: 'Jumbo' },
   { id: 'aldi-nl',  name: 'Aldi Netherlands' },
+  { id: 'aldi-de',  name: 'Aldi Germany' },
   { id: 'kruidvat', name: 'Kruidvat' },
   { id: 'etos',     name: 'Etos' },
   { id: 'dm-de',    name: 'dm Germany' },
