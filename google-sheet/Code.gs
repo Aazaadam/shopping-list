@@ -116,6 +116,22 @@ function json(obj) {
 }
 
 /* ---------- Receipt check ---------- */
+
+// Run this once by hand in the Apps Script editor (pick testReceiptSetup at the top, then Run).
+// Google then asks you to allow the script to reach other websites, which reading receipts needs,
+// and it checks that your API key works. The result shows in the Execution log.
+function testReceiptSetup() {
+  const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
+  if (!key) { Logger.log('No key yet: add ANTHROPIC_API_KEY under Project Settings → Script Properties.'); return; }
+  const res = UrlFetchApp.fetch('https://api.anthropic.com/v1/models?limit=1', {
+    headers: { 'x-api-key': key, 'anthropic-version': '2026-10-21' },
+    muteHttpExceptions: true,
+  });
+  const code = res.getResponseCode();
+  if (code === 200) Logger.log('All good: the script can reach Claude and your key works.');
+  else if (code === 401 || code === 403) Logger.log('The key was not accepted. Check ANTHROPIC_API_KEY in Script Properties.');
+  else Logger.log('Claude answered with HTTP ' + code + ': ' + res.getContentText().slice(0, 300));
+}
 // Claude reads the receipt photo and matches its lines to the purchases the app sent.
 // The app then works out the new quantities and prices itself and shows them before changing anything.
 
