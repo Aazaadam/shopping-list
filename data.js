@@ -18,15 +18,16 @@ const CATEGORIES = [
 ];
 
 const STORES = [
-  { id: 'lidl-nl',  name: 'Lidl Netherlands' },
-  { id: 'lidl-de',  name: 'Lidl Germany' },
-  { id: 'ah',       name: 'Albert Heijn' },
-  { id: 'jumbo',    name: 'Jumbo' },
-  { id: 'aldi-nl',  name: 'Aldi Netherlands' },
-  { id: 'aldi-de',  name: 'Aldi Germany' },
-  { id: 'kruidvat', name: 'Kruidvat' },
-  { id: 'etos',     name: 'Etos' },
-  { id: 'dm-de',    name: 'dm Germany' },
-  { id: 'amazon',   name: 'Amazon' },
+  // logo: file in icons/stores; flag: shown on the logo for stores in more than one country.
+  { id: 'lidl-nl',  name: 'Lidl Netherlands', logo: 'lidl',     flag: 'nl' },
+  { id: 'lidl-de',  name: 'Lidl Germany',     logo: 'lidl',     flag: 'de' },
+  { id: 'ah',       name: 'Albert Heijn',     logo: 'ah' },
+  { id: 'jumbo',    name: 'Jumbo',            logo: 'jumbo' },
+  { id: 'aldi-nl',  name: 'Aldi Netherlands', logo: 'aldi',     flag: 'nl' },
+  { id: 'aldi-de',  name: 'Aldi Germany',     logo: 'aldi',     flag: 'de' },
+  { id: 'kruidvat', name: 'Kruidvat',         logo: 'kruidvat' },
+  { id: 'etos',     name: 'Etos',             logo: 'etos' },
+  { id: 'dm-de',    name: 'dm Germany',       logo: 'dm',       flag: 'de' },
+  { id: 'amazon',   name: 'Amazon',           logo: 'amazon' },
   { id: 'other',    name: 'Other store' },
 ];

@@ -40,17 +40,14 @@ function fillIcons(root) {
 // Lidl and Aldi appear in two countries, so a small flag tells them apart.
 const FLAG_NL = '<span class="flag"><i style="background:#AE1C28"></i><i style="background:#fff"></i><i style="background:#21468B"></i></span>';
 const FLAG_DE = '<span class="flag"><i style="background:#000"></i><i style="background:#DD0000"></i><i style="background:#FFCE00"></i></span>';
-const LOGO_FILE = {
-  'lidl-nl': ['lidl', FLAG_NL], 'lidl-de': ['lidl', FLAG_DE], 'ah': ['ah', ''], 'jumbo': ['jumbo', ''],
-  'aldi-nl': ['aldi', FLAG_NL], 'aldi-de': ['aldi', FLAG_DE], 'kruidvat': ['kruidvat', ''], 'etos': ['etos', ''], 'dm-de': ['dm', FLAG_DE], 'amazon': ['amazon', ''],
-};
+const FLAGS = { nl: FLAG_NL, de: FLAG_DE };
 function logo(storeId, small) {
-  const f = LOGO_FILE[storeId];
+  const s = STORES.find(x => x.id === storeId);
   const cls = 'logo' + (small ? ' sm' : '');
-  if (!f) {
+  if (!s || !s.logo) {
     return '<span class="' + cls + ' other">' + icon('dots') + (small ? '' : '<span class="other-t">Other</span>') + '</span>';
   }
-  return '<span class="' + cls + ' img"><img src="icons/stores/' + f[0] + '.svg" alt="" draggable="false">' + f[1] + '</span>';
+  return '<span class="' + cls + ' img"><img src="icons/stores/' + s.logo + '.svg" alt="" draggable="false">' + (FLAGS[s.flag] || '') + '</span>';
 }
 const storeName = id => (STORES.find(s => s.id === id) || { name: 'Other store' }).name;
 
