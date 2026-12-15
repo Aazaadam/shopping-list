@@ -25,6 +25,7 @@ const ICONS = {
   basket: '<path d="M3 10h18l-2 10H5zM7.5 10l4-6M16.5 10l-4-6"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
   dots: '<circle cx="6" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18" cy="12" r="1.4" fill="currentColor"/>',
+  receipt: '<path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   trend: '<path d="M3 17l5-5 4 3 7-8"/><path d="M15 7h4v4"/>',
   cartCheck: '<circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2l2.4 11h11l2-8H6.4M10.5 10l2 2 3.5-3.5"/>',
@@ -1031,7 +1032,7 @@ function renderHistory() {
     if (!rows.length) h += '<div class="h-empty">No purchases match.</div>';
     tripKeys.forEach(k => {
       const [d, s] = k.split('|'), t = trips[k], sum = t.reduce((a, r) => a + r.price, 0);
-      h += '<div class="trip-head"><span title="' + esc(storeName(s)) + '">' + logo(s, true) + '</span><span class="d">' + shortDate(d) + '</span><span class="t">' + eur(sum) + '</span></div>';
+      h += '<div class="trip-head"><span title="' + esc(storeName(s)) + '">' + logo(s, true) + '</span><span class="d">' + shortDate(d) + '</span><span class="t">' + eur(sum) + '</span><button class="rcpt" data-trip="' + esc(k) + '" aria-label="Check this trip against a receipt photo">' + icon('receipt') + '</button></div>';
       t.forEach(r => {
         const up = '<div class="up">' + perUnitText(perUnit(unitPriceOf(r), r.size, r.unit)) + '</div>';
         h += '<div class="sw" data-log="' + r.id + '"><div class="sw-bg del">' + icon('trash') + 'Delete</div><div class="sw-bg edit">Edit' + icon('pencil') + '</div>' +
@@ -1043,6 +1044,7 @@ function renderHistory() {
   const H = $('history-view');
   H.innerHTML = h;
   $('sheet-btn').onclick = sheetPopup;
+  H.querySelectorAll('.rcpt[data-trip]').forEach(b => { b.onclick = () => { const [d, s] = b.dataset.trip.split('|'); receiptStart(d, s); }; });
   H.querySelectorAll('.sw[data-log]').forEach(w => {
     const id = +w.dataset.log;
     attachSwipe(w.querySelector('.hr'), {
@@ -1159,6 +1161,168 @@ function editPurchasePopup(id) {
   };
   drawTile();
   sync();
+}
+
+/* ---------- Receipt check ---------- */
+// Take a photo of a receipt; your Google Sheet's script asks Claude to read it and match it to this trip.
+// Only the quantity, the weight of weighed items and the price change, and you confirm each change first.
+const round2 = v => Math.round(v * 100) / 100;
+const round3 = v => Math.round(v * 1000) / 1000;
+
+function receiptStart(date, store) {
+  if (!sheetUrl) {
+    const ov = openPopup('<div class="pop-title">Receipt check</div><div class="pop-text">Reading receipts goes through your Google Sheet. Connect it first (bottom of History), then add your Anthropic API key to its script.</div><div class="btns"><button class="btn primary ok">OK</button></div>');
+    ov.querySelector('.ok').onclick = closeTop;
+    return;
+  }
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = () => { if (input.files && input.files[0]) receiptRead(input.files[0], date, store); };
+  input.click();
+}
+
+// Phone photos are large: shrink to at most 2000 px on the long side, as JPEG.
+function shrinkPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * scale);
+      c.height = Math.round(img.naturalHeight * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('photo')); };
+    img.src = url;
+  });
+}
+
+const RECEIPT_ERRORS = {
+  no_key: 'Your sheet\'s script has no Anthropic API key yet. Add it under Project Settings → Script Properties as ANTHROPIC_API_KEY.',
+  bad_key: 'The Anthropic API key in your sheet\'s script was not accepted. Check it under Script Properties.',
+  busy: 'Claude is busy right now. Try again in a minute.',
+  refused: 'Claude couldn\'t read this photo. Try another photo.',
+  too_long: 'This receipt was too long to read in one go. Try a photo of half of it.',
+  unreadable: 'The answer couldn\'t be read. Try again.',
+  'unknown action': 'Your sheet\'s script is an older version. Copy the new Code.gs into it and deploy a new version.',
+};
+
+async function receiptRead(file, date, store) {
+  const trip = state.log.filter(r => r.date === date && r.store === store);
+  if (!trip.length) return;
+  const ov = openPopup('<div class="pop-title">Reading receipt…</div><div class="pop-text">This takes about half a minute.</div><div class="btns"><button class="btn cancel">Cancel</button></div>');
+  let cancelled = false;
+  ov.querySelector('.cancel').onclick = () => { cancelled = true; closeTop(); };
+  const fail = msg => {
+    if (cancelled) return;
+    closeTop();
+    const e = openPopup('<div class="pop-title">Receipt check</div><div class="pop-text">' + esc(msg) + '</div><div class="btns"><button class="btn primary ok">OK</button></div>');
+    e.querySelector('.ok').onclick = closeTop;
+  };
+  let image;
+  try { image = await shrinkPhoto(file); } catch (e) { fail('That photo couldn\'t be opened.'); return; }
+  const purchases = trip.map(r => ({ id: r.id, name: logName(r), count: r.count, size: r.size, unit: r.unit, price: r.price }));
+  let j;
+  try {
+    const res = await fetch(sheetUrl, { method: 'POST', body: JSON.stringify({ action: 'receipt', image, mediaType: 'image/jpeg', purchases }) });
+    j = await res.json();
+  } catch (e) { fail('Couldn\'t reach your Google Sheet. Check your connection and try again.'); return; }
+  if (cancelled) return;
+  if (!j.ok) { fail(RECEIPT_ERRORS[j.error] || ('Something went wrong: ' + j.error)); return; }
+  closeTop();
+  receiptReview(trip, j.result || {});
+}
+
+// Turn what's on the receipt into new values, keeping how you track each product:
+// by weight (kg) → the size becomes the weighed amount; in pieces → same pieces, price spread over them.
+function receiptChange(r, m) {
+  const paid = round2(Number(m.paid) || 0);
+  let count = r.count, size = r.size;
+  const kg = Number(m.weight_kg) || 0, n = parseInt(m.quantity, 10) || 0;
+  if (kg > 0) {
+    if (r.unit === 'kg' && r.size) size = round3(kg / count);
+  } else if (n >= 1) {
+    count = n;
+  }
+  const changed = count !== r.count || size !== r.size || Math.abs(paid - r.price) > 0.004;
+  return { r, m, count, size, paid, one: Math.round(paid / count * 10000) / 10000, changed };
+}
+
+function receiptReview(trip, res) {
+  const byId = new Map(trip.map(r => [r.id, r]));
+  const seen = new Set();
+  const rows = [];
+  (res.matches || []).forEach(m => {
+    const r = byId.get(m.purchase_id);
+    if (!r || seen.has(r.id)) return;
+    seen.add(r.id);
+    rows.push(receiptChange(r, m));
+  });
+  const changes = rows.filter(x => x.changed);
+  const same = rows.filter(x => !x.changed);
+  const missing = trip.filter(r => !seen.has(r.id));
+  const extra = res.not_in_app || [];
+  const appTotal = trip.reduce((a, r) => a + r.price, 0);
+  const newTotal = appTotal + changes.reduce((a, x) => a + x.paid - x.r.price, 0);
+
+  let h = '<div class="pop-title">Receipt check</div>';
+  h += '<div class="rc-sum">' + (changes.length ? changes.length + (changes.length === 1 ? ' purchase differs' : ' purchases differ') + ' from the receipt.' : 'Everything matches the receipt.') + '</div>';
+  if (changes.length) {
+    h += '<div class="rc-list">';
+    changes.forEach((x, i) => {
+      const unitNote = x.count > 1 ? ' (' + eur(x.one) + ' each)' : '';
+      h += '<label class="rc-row"><input type="checkbox" checked data-i="' + i + '"><span class="rc-body">' +
+        '<span class="rc-name">' + esc(logName(x.r)) + '</span>' +
+        '<span class="rc-old">' + amountLabel(x.r.count, x.r.size, x.r.unit) + ' · ' + eur(x.r.price) + '</span>' +
+        '<span class="rc-new">→ ' + amountLabel(x.count, x.size, x.r.unit) + ' · ' + eur(x.paid) + unitNote + '</span>' +
+        '<span class="rc-line">Receipt: ' + esc(x.m.receipt_line || '') + (x.m.discount > 0 ? ' · incl. ' + eur(Number(x.m.discount)) + ' discount' : '') + '</span>' +
+        '</span></label>';
+    });
+    h += '</div>';
+  }
+  if (same.length) h += '<div class="rc-note">' + icon('check') + ' ' + same.length + (same.length === 1 ? ' purchase already matches.' : ' purchases already match.') + '</div>';
+  if (missing.length) h += '<div class="lb">Not found on the receipt</div><div class="rc-plain">' + missing.map(r => esc(logName(r)) + ' · ' + eur(r.price)).join('<br>') + '</div>';
+  if (extra.length) h += '<div class="lb">On the receipt, not in the app</div><div class="rc-plain">' + extra.map(e => esc(e.receipt_line) + ' · ' + eur(Number(e.paid) || 0)).join('<br>') + '</div>';
+  h += '<div class="rc-totals">';
+  if (res.receipt_total != null) h += 'Receipt total <b>' + eur(Number(res.receipt_total)) + '</b><br>';
+  h += 'In the app <b>' + eur(appTotal) + '</b>' + (changes.length ? ' → <b class="rc-after">' + eur(newTotal) + '</b>' : '') + '</div>';
+  h += '<div class="btns"><button class="btn cancel">' + (changes.length ? 'Cancel' : 'Close') + '</button>' + (changes.length ? '<button class="btn primary ok"></button>' : '') + '</div>';
+  const ov = openPopup(h);
+  ov.querySelector('.cancel').onclick = closeTop;
+  const ok = ov.querySelector('.ok');
+  if (!ok) return;
+  const boxes = [...ov.querySelectorAll('.rc-row input')];
+  const label = () => {
+    const n = boxes.filter(b => b.checked).length;
+    ok.textContent = n ? 'Apply ' + n : 'Apply';
+    ok.disabled = !n;
+    const after = appTotal + boxes.reduce((a, b) => a + (b.checked ? changes[+b.dataset.i].paid - changes[+b.dataset.i].r.price : 0), 0);
+    const t = ov.querySelector('.rc-after');
+    if (t) t.textContent = eur(after);
+  };
+  boxes.forEach(b => { b.onchange = label; });
+  label();
+  ok.onclick = () => {
+    const picked = boxes.filter(b => b.checked).map(b => changes[+b.dataset.i]);
+    if (!picked.length) return;
+    const before = snapshot();
+    picked.forEach(x => {
+      const cur = logById(x.r.id);
+      if (!cur) return;
+      cur.count = x.count;
+      cur.size = x.size;
+      cur.price = x.paid;
+      cur.unitPrice = x.one;
+    });
+    save();
+    closeTop();
+    refreshViews();
+    showUndo('Updated ' + picked.length + ' from receipt', before);
+  };
 }
 
 function deletePurchasePopup(id) {

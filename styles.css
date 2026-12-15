@@ -241,6 +241,22 @@ select.field { appearance: auto; }
 .trip-head { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
 .trip-head .d { flex: 1; font-size: 15px; font-weight: 600; }
 .trip-head .t { font-size: 15px; font-weight: 600; }
+.trip-head .rcpt { border: none; background: var(--bg2); color: var(--text2); width: 30px; height: 30px; border-radius: 8px; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 17px; flex-shrink: 0; }
+
+/* Receipt check */
+.rc-sum { font-size: 14px; color: var(--text2); text-align: center; margin: 6px 0 10px; }
+.rc-list { display: flex; flex-direction: column; gap: 8px; }
+.rc-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 11px; background: var(--bg2); }
+.rc-row input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--green); flex-shrink: 0; }
+.rc-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rc-name { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.rc-old { font-size: 13px; color: var(--text2); text-decoration: line-through; }
+.rc-new { font-size: 14px; font-weight: 600; color: var(--green); }
+.rc-line { font-size: 11px; color: var(--text2); overflow-wrap: anywhere; }
+.rc-note { font-size: 13px; color: var(--text2); margin: 10px 0 2px; display: flex; align-items: center; gap: 6px; }
+.rc-note .icon { color: var(--green); }
+.rc-plain { font-size: 13px; color: var(--text2); line-height: 1.5; overflow-wrap: anywhere; }
+.rc-totals { font-size: 14px; margin: 14px 0 12px; line-height: 1.6; text-align: center; }
 .hr { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 0.5px solid var(--line); font-size: 14px; }
 .hr .n { flex: 1; }
 .hr .q { color: var(--text2); font-size: 13px; }

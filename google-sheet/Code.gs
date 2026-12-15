@@ -9,6 +9,11 @@
  * The sheet has five tabs. You can read and analyse them freely; the app rewrites
  * Categories, Products, Purchases, My stores and Settings every time something changes.
  * My stores holds the stores you added yourself in the app (name, country, logo colour).
+ *
+ * Receipt check (optional): the app can send a photo of a receipt here, and this script asks
+ * Claude to read it. It needs your own Anthropic API key, kept in this script only:
+ * Project Settings (gear icon) → Script Properties → Add script property,
+ * name ANTHROPIC_API_KEY, value your key. Then Deploy → Manage deployments → Edit → New version.
  */
 
 const TABLES = {
@@ -32,10 +37,15 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  // Reading a receipt can take a while, so it doesn't hold the lock that saving uses.
+  let body;
+  try { body = JSON.parse(e.postData.contents); } catch (err) { return json({ ok: false, error: 'bad request' }); }
+  if (body.action === 'receipt') {
+    try { return json(readReceipt(body)); } catch (err) { return json({ ok: false, error: String(err) }); }
+  }
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const body = JSON.parse(e.postData.contents);
     if (body.action !== 'save' || !body.state) return json({ ok: false, error: 'unknown action' });
     writeState(body.state);
     return json({ ok: true });
@@ -103,4 +113,109 @@ function sheet(ss, name) {
 
 function json(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ---------- Receipt check ---------- */
+// Claude reads the receipt photo and matches its lines to the purchases the app sent.
+// The app then works out the new quantities and prices itself and shows them before changing anything.
+
+const RECEIPT_SCHEMA = {
+  type: 'object',
+  properties: {
+    matches: {
+      type: 'array',
+      description: 'One entry per app purchase found on the receipt.',
+      items: {
+        type: 'object',
+        properties: {
+          purchase_id: { type: 'integer' },
+          receipt_line: { type: 'string', description: 'The product text as printed, with any weight or "x N" detail.' },
+          quantity: { anyOf: [{ type: 'integer' }, { type: 'null' }], description: 'N from a "price x N" line, else null.' },
+          weight_kg: { anyOf: [{ type: 'number' }, { type: 'null' }], description: 'Weight in kg if the item was weighed at the till, else null.' },
+          discount: { type: 'number', description: 'Total discount taken off this product, as a positive number, 0 if none.' },
+          paid: { type: 'number', description: 'Final amount paid for this line after its discounts.' },
+        },
+        required: ['purchase_id', 'receipt_line', 'quantity', 'weight_kg', 'discount', 'paid'],
+        additionalProperties: false,
+      },
+    },
+    not_in_app: {
+      type: 'array',
+      description: 'Receipt lines that match no app purchase (bags, deposits, forgotten items).',
+      items: {
+        type: 'object',
+        properties: { receipt_line: { type: 'string' }, paid: { type: 'number' } },
+        required: ['receipt_line', 'paid'],
+        additionalProperties: false,
+      },
+    },
+    receipt_total: { anyOf: [{ type: 'number' }, { type: 'null' }], description: 'The total to pay printed on the receipt.' },
+  },
+  required: ['matches', 'not_in_app', 'receipt_total'],
+  additionalProperties: false,
+};
+
+const RECEIPT_PROMPT = [
+  'This is a photo of a supermarket receipt (often German or Dutch). Below it is the list of purchases I entered',
+  'in my shopping app for this trip, with my own product names (often English). Read every product line on the receipt',
+  'and match each one to at most one of my purchases by what the product is, not by exact wording',
+  '(for example "Banane lose" = Banana, "Möhren" = Carrot, "Hähn.br.filet" = Chicken breast).',
+  '',
+  'Rules for each product line:',
+  '- A line such as "0,876 kg x 1,89 EUR/kg" under a product means it was weighed: weight_kg = 0.876.',
+  '- A line such as "7,99 x 2" means 2 of the same item: quantity = 2. Otherwise quantity is null.',
+  '- Discount lines (Preisvorteil, Rabatt, Korting, Aktie, negative amounts) belong to the product just before them,',
+  '  unless their text names another product. Put the discount in "discount" and the amount after it in "paid".',
+  '- Prices on narrow receipt photos can look shifted by a line. Use the printed total to check your reading:',
+  '  all paid amounts plus not_in_app lines should add up to it.',
+  '- Bags, deposits (Pfand) and products I did not enter go in not_in_app.',
+  '- Leave out my purchases that are not on the receipt. Never invent lines you cannot read.',
+  '',
+  'My purchases (id, name, count, size of each, price paid in €):',
+].join('\n');
+
+function readReceipt(body) {
+  const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
+  if (!key) return { ok: false, error: 'no_key' };
+  if (!body.image || !Array.isArray(body.purchases)) return { ok: false, error: 'bad request' };
+  const list = body.purchases.map(p => p.id + ' | ' + p.name + ' | ' + p.count + ' | ' +
+    (p.size ? p.size + ' ' + p.unit : '-') + ' | ' + Number(p.price).toFixed(2)).join('\n');
+  const request = {
+    model: 'claude-opus-5-5',
+    max_tokens: 16000,
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema: RECEIPT_SCHEMA } },
+    fallbacks: 'default',
+    messages: [{
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: body.mediaType || 'image/jpeg', data: body.image } },
+        { type: 'text', text: RECEIPT_PROMPT + '\n' + list },
+      ],
+    }],
+  };
+  const res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: {
+      'x-api-key': key,
+      'anthropic-version': '2026-10-21',
+      'anthropic-beta': 'server-side-fallback-2026-07-01',
+    },
+    payload: JSON.stringify(request),
+    muteHttpExceptions: true,
+  });
+  const code = res.getResponseCode();
+  let data;
+  try { data = JSON.parse(res.getContentText()); } catch (err) { data = null; }
+  if (code === 401 || code === 403) return { ok: false, error: 'bad_key' };
+  if (code === 429 || code === 529 || code >= 500) return { ok: false, error: 'busy' };
+  if (code !== 200 || !data) return { ok: false, error: (data && data.error && data.error.message) || ('HTTP ' + code) };
+  if (data.stop_reason === 'refusal') return { ok: false, error: 'refused' };
+  if (data.stop_reason === 'max_tokens') return { ok: false, error: 'too_long' };
+  const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+  try {
+    return { ok: true, result: JSON.parse(text) };
+  } catch (err) {
+    return { ok: false, error: 'unreadable' };
+  }
 }
