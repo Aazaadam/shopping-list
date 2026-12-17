@@ -127,6 +127,9 @@ function todayISO() {
 // The price typed at Got it is the price of ONE counted item (one bottle, one pack, one bag).
 // A purchase stores the total (price × count) and that price of one.
 const unitPriceOf = r => (r.unitPrice != null ? r.unitPrice : r.price / r.count);
+// A purchase saved without a price has price null: it counts as €0 in totals and is left out of price comparisons.
+const paidOf = r => r.price || 0;
+const priceText = r => (r.price == null ? 'no price' : eur(r.price));
 const unitKind = u => (!u || u === 'pcs' ? 'pc' : u);
 // Price per 1 kg, 1 L or 1 piece. Without a size, one counted item is one piece.
 function perUnit(unitPrice, size, unit) {
@@ -142,9 +145,9 @@ function perUnitText(p) {
   return eur(p.v) + '/' + p.kind;
 }
 const shortDate = d => { const p = d.split('-'); return parseInt(p[2], 10) + ' ' + MONTHS[parseInt(p[1], 10) - 1]; };
-// Newest purchase first.
+// Newest purchase first, only those with a price (they feed last price, cheapest store and trends).
 function purchasesOf(itemId) {
-  return state.log.filter(r => r.itemId === itemId).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id));
+  return state.log.filter(r => r.itemId === itemId && r.price != null).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id));
 }
 // Estimate from the last price paid, at any store.
 function estimate(itemId, c, s, u) {
@@ -214,7 +217,7 @@ function normalize(s) {
   out.log = (s.log || []).filter(r => r && r.date).map(r => ({
     id: num(r.id, 0), date: String(r.date).slice(0, 10), store: String(r.store || 'other'), itemId: num(r.itemId, 0),
     name: String(r.name || ''), cat: String(r.cat || 'other'), count: Math.max(1, Math.round(num(r.count, 1))),
-    size: (r.size === '' || r.size == null) ? null : num(r.size, null), unit: String(r.unit || ''), price: num(r.price, 0),
+    size: (r.size === '' || r.size == null) ? null : num(r.size, null), unit: String(r.unit || ''), price: (r.price === '' || r.price == null) ? null : num(r.price, 0),
     unitPrice: (r.unitPrice === '' || r.unitPrice == null) ? null : num(r.unitPrice, null),
   }));
   const colorOk = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
@@ -608,6 +611,14 @@ function needPopup(it, isNew) {
   sync();
 }
 
+// Asked when Got it or Save is tapped with the price left empty.
+function noPricePopup(name, onSave, onBack) {
+  const ov = openPopup('<div class="pop-title">No price entered</div><div class="pop-text">Save ' + esc(name) + ' without a price? You can add it later in History.</div>' +
+    '<div class="btns"><button class="btn cancel">Add price</button><button class="btn primary ok">Save anyway</button></div>');
+  ov.querySelector('.cancel').onclick = () => { closeTop(); if (onBack) onBack(); };
+  ov.querySelector('.ok').onclick = () => { closeTop(); onSave(); };
+}
+
 // Got it: at the store. Confirm quantity and size, enter the price of one item, pick the store.
 function gotPopup(it) {
   const o = { c: it.c || 1, s: it.s };
@@ -652,18 +663,15 @@ function gotPopup(it) {
   }
   pr.oninput = () => { err.textContent = ''; showInfo(); };
   q('.cancel').onclick = closeTop;
-  q('.ok').onclick = () => {
-    const t = pr.value.trim();
-    const one = parseNum(t);
-    if (!t || !(one >= 0)) { err.textContent = 'Enter the price of one'; pr.focus(); return; }
+  const gotIt = one => {
     if (sz) sz.onchange();
     const cur = itemById(it.id);
     if (!cur) { closeTop(); render(); return; }
     const before = snapshot();
-    const unitPrice = Math.round(one * 100) / 100;
+    const unitPrice = one == null ? null : Math.round(one * 100) / 100;
     state.log.push({
       id: state.nextId++, date: todayISO(), store: state.store, itemId: cur.id, name: cur.name, cat: cur.cat,
-      count: o.c, size: o.s || null, unit: o.s ? cur.u : '', price: Math.round(unitPrice * o.c * 100) / 100, unitPrice,
+      count: o.c, size: o.s || null, unit: o.s ? cur.u : '', price: unitPrice == null ? null : Math.round(unitPrice * o.c * 100) / 100, unitPrice,
     });
     cur.c = o.c; cur.s = o.s; cur.listed = false;
     save();
@@ -672,6 +680,13 @@ function gotPopup(it) {
     render();
     setTimeout(() => { fading.delete(cur.id); render(); }, 800);
     showUndo('Got ' + cur.name, before);
+  };
+  q('.ok').onclick = () => {
+    const t = pr.value.trim();
+    if (!t) { noPricePopup(it.name, () => gotIt(null), () => pr.focus()); return; }
+    const one = parseNum(t);
+    if (!(one >= 0)) { err.textContent = 'Enter the price of one'; pr.focus(); return; }
+    gotIt(one);
   };
   drawTile();
   sync();
@@ -963,7 +978,7 @@ function pieSVG(slices, total) {
 function timeChart() {
   const n = FRAME_BARS[frame], idxs = [];
   for (let i = periodIdx - n + 1; i <= periodIdx; i++) idxs.push(i);
-  const vals = idxs.map(i => state.log.filter(r => inPeriod(r.date, frame, i) && passes(r)).reduce((a, r) => a + r.price, 0));
+  const vals = idxs.map(i => state.log.filter(r => inPeriod(r.date, frame, i) && passes(r)).reduce((a, r) => a + paidOf(r), 0));
   const mx = Math.max(1, ...vals);
   const W = 320, H = 140, top = 20, bot = 22, ph = H - top - bot, bw = W / n, barW = Math.min(34, bw * 0.55);
   const col = chartCat === 'all' ? 'var(--blue)' : 'var(--' + catById(chartCat).col + ')';
@@ -986,17 +1001,17 @@ function renderHistory() {
   const rows = inPer.filter(r => passes(r));
   const storeRows = inPer.filter(r => passes(r, 'store'));
   const catRows = inPer.filter(r => passes(r, 'cat'));
-  const total = rows.reduce((a, r) => a + r.price, 0);
+  const total = rows.reduce((a, r) => a + paidOf(r), 0);
   const trips = {};
   rows.forEach(r => { const k = r.date + '|' + r.store; (trips[k] = trips[k] || []).push(r); });
   const tripKeys = Object.keys(trips).sort().reverse();
   const byStore = {};
-  storeRows.forEach(r => { byStore[r.store] = (byStore[r.store] || 0) + r.price; });
+  storeRows.forEach(r => { byStore[r.store] = (byStore[r.store] || 0) + paidOf(r); });
   const storeKeys = Object.keys(byStore).sort((a, b) => byStore[b] - byStore[a]);
   const storeMax = storeKeys.length ? byStore[storeKeys[0]] : 1;
   const byCat = {};
-  catRows.forEach(r => { const c = logCat(r); byCat[c.id] = (byCat[c.id] || 0) + r.price; });
-  const catTotal = catRows.reduce((a, r) => a + r.price, 0);
+  catRows.forEach(r => { const c = logCat(r); byCat[c.id] = (byCat[c.id] || 0) + paidOf(r); });
+  const catTotal = catRows.reduce((a, r) => a + paidOf(r), 0);
   const cats = Object.keys(byCat).map(id => ({ id, name: catById(id).name, v: byCat[id], col: catById(id).col })).sort((a, b) => b.v - a.v);
   const named = cats.filter(c => c.col !== 's0'), grey = cats.filter(c => c.col === 's0');
   const slices = named.map(c => ({ ...c, ids: [c.id] }));
@@ -1031,12 +1046,13 @@ function renderHistory() {
     h += '<div class="sec">Trips</div>';
     if (!rows.length) h += '<div class="h-empty">No purchases match.</div>';
     tripKeys.forEach(k => {
-      const [d, s] = k.split('|'), t = trips[k], sum = t.reduce((a, r) => a + r.price, 0);
+      const [d, s] = k.split('|'), t = trips[k], sum = t.reduce((a, r) => a + paidOf(r), 0);
       h += '<div class="trip-head"><span title="' + esc(storeName(s)) + '">' + logo(s, true) + '</span><span class="d">' + shortDate(d) + '</span><span class="t">' + eur(sum) + '</span><button class="rcpt" data-trip="' + esc(k) + '" aria-label="Check this trip against a receipt photo">' + icon('receipt') + '</button></div>';
       t.forEach(r => {
-        const up = '<div class="up">' + perUnitText(perUnit(unitPriceOf(r), r.size, r.unit)) + '</div>';
+        const none = r.price == null;
+        const up = none ? '' : '<div class="up">' + perUnitText(perUnit(unitPriceOf(r), r.size, r.unit)) + '</div>';
         h += '<div class="sw" data-log="' + r.id + '"><div class="sw-bg del">' + icon('trash') + 'Delete</div><div class="sw-bg edit">Edit' + icon('pencil') + '</div>' +
-          '<div class="hr' + (fItem === r.itemId ? ' on' : '') + '" tabindex="0" aria-label="' + esc(logName(r)) + '. Tap to show only this item, swipe left to edit, swipe right to delete"><span class="n">' + esc(logName(r)) + ' <span class="q">' + amountLabel(r.count, r.size, r.unit) + '</span></span><span class="p">' + eur(r.price) + up + '</span></div></div>';
+          '<div class="hr' + (fItem === r.itemId ? ' on' : '') + (none ? ' noprice' : '') + '" tabindex="0" aria-label="' + esc(logName(r)) + (none ? ', no price' : '') + '. Tap to show only this item, swipe left to edit, swipe right to delete"><span class="n">' + esc(logName(r)) + ' <span class="q">' + amountLabel(r.count, r.size, r.unit) + '</span></span><span class="p">' + (none ? '<span class="np">No price</span>' : eur(r.price) + up) + '</span></div></div>';
       });
     });
   }
@@ -1098,7 +1114,7 @@ const logById = id => state.log.find(r => r.id === id);
 function editPurchasePopup(id) {
   const r = logById(id);
   if (!r) return;
-  const o = { store: r.store, date: r.date, c: r.count, s: r.size, u: r.size ? r.unit : '', one: unitPriceOf(r) };
+  const o = { store: r.store, date: r.date, c: r.count, s: r.size, u: r.size ? r.unit : '', one: r.price == null ? null : unitPriceOf(r) };
   const ov = openPopup(
     '<div class="pop-head"><button class="store-tile" aria-label="Change store"></button><div class="pop-title">Edit ' + esc(logName(r)) + '</div></div>' +
     '<div class="lb">Date</div><input class="field dt" type="date">' +
@@ -1123,7 +1139,8 @@ function editPurchasePopup(id) {
     showTotal();
   };
   dt.value = o.date;
-  pr.value = String(Math.round(o.one * 100) / 100).replace('.', ',');
+  pr.value = o.one == null ? '' : String(Math.round(o.one * 100) / 100).replace('.', ',');
+  if (o.one == null) pr.placeholder = '0,00';
   q('.mi').onclick = () => { o.c = Math.max(1, o.c - 1); sync(); };
   q('.pl').onclick = () => { o.c++; sync(); };
   cn.onchange = () => { const v = parseInt(cn.value, 10); if (v >= 1) o.c = v; sync(); };
@@ -1144,20 +1161,24 @@ function editPurchasePopup(id) {
   q('.ok').onclick = () => {
     sz.onchange();
     if (o.s && !o.u) { err.textContent = 'Pick a unit'; return; }
-    const one = parseNum(pr.value);
-    if (!pr.value.trim() || !(one >= 0)) { err.textContent = 'Enter the price of one'; pr.focus(); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dt.value)) { err.textContent = 'Pick a date'; return; }
     if (dt.value > todayISO()) { err.textContent = 'The date can\'t be in the future'; return; }
-    const cur = logById(id);
-    if (!cur) { closeTop(); refreshViews(); return; }
-    const before = snapshot();
-    cur.store = o.store; cur.date = dt.value; cur.count = o.c; cur.size = o.s || null; cur.unit = o.s ? o.u : '';
-    cur.unitPrice = Math.round(one * 100) / 100;
-    cur.price = Math.round(cur.unitPrice * o.c * 100) / 100;
-    save();
-    closeTop();
-    refreshViews();
-    showUndo('Edited ' + logName(cur), before);
+    const saveEdit = one => {
+      const cur = logById(id);
+      if (!cur) { closeTop(); refreshViews(); return; }
+      const before = snapshot();
+      cur.store = o.store; cur.date = dt.value; cur.count = o.c; cur.size = o.s || null; cur.unit = o.s ? o.u : '';
+      cur.unitPrice = one == null ? null : Math.round(one * 100) / 100;
+      cur.price = one == null ? null : Math.round(cur.unitPrice * o.c * 100) / 100;
+      save();
+      closeTop();
+      refreshViews();
+      showUndo('Edited ' + logName(cur), before);
+    };
+    if (!pr.value.trim()) { noPricePopup(logName(r), () => saveEdit(null), () => pr.focus()); return; }
+    const one = parseNum(pr.value);
+    if (!(one >= 0)) { err.textContent = 'Enter the price of one'; pr.focus(); return; }
+    saveEdit(one);
   };
   drawTile();
   sync();
@@ -1263,7 +1284,7 @@ function receiptChange(r, m) {
   } else if (n >= 1) {
     count = n;
   }
-  const changed = count !== r.count || size !== r.size || Math.abs(paid - r.price) > 0.004;
+  const changed = r.price == null || count !== r.count || size !== r.size || Math.abs(paid - r.price) > 0.004;
   return { r, m, count, size, paid, one: Math.round(paid / count * 10000) / 10000, changed };
 }
 
@@ -1281,8 +1302,8 @@ function receiptReview(trip, res) {
   const same = rows.filter(x => !x.changed);
   const missing = trip.filter(r => !seen.has(r.id));
   const extra = res.not_in_app || [];
-  const appTotal = trip.reduce((a, r) => a + r.price, 0);
-  const newTotal = appTotal + changes.reduce((a, x) => a + x.paid - x.r.price, 0);
+  const appTotal = trip.reduce((a, r) => a + paidOf(r), 0);
+  const newTotal = appTotal + changes.reduce((a, x) => a + x.paid - paidOf(x.r), 0);
 
   let h = '<div class="pop-title">Receipt check</div>';
   h += '<div class="rc-sum">' + (changes.length ? changes.length + (changes.length === 1 ? ' purchase differs' : ' purchases differ') + ' from the receipt.' : 'Everything matches the receipt.') + '</div>';
@@ -1292,7 +1313,7 @@ function receiptReview(trip, res) {
       const unitNote = x.count > 1 ? ' (' + eur(x.one) + ' each)' : '';
       h += '<label class="rc-row"><input type="checkbox" checked data-i="' + i + '"><span class="rc-body">' +
         '<span class="rc-name">' + esc(logName(x.r)) + '</span>' +
-        '<span class="rc-old">' + amountLabel(x.r.count, x.r.size, x.r.unit) + ' · ' + eur(x.r.price) + '</span>' +
+        '<span class="rc-old">' + amountLabel(x.r.count, x.r.size, x.r.unit) + ' · ' + priceText(x.r) + '</span>' +
         '<span class="rc-new">→ ' + amountLabel(x.count, x.size, x.r.unit) + ' · ' + eur(x.paid) + unitNote + '</span>' +
         '<span class="rc-line">Receipt: ' + esc(x.m.receipt_line || '') + (x.m.discount > 0 ? ' · incl. ' + eur(Number(x.m.discount)) + ' discount' : '') + '</span>' +
         '</span></label>';
@@ -1300,7 +1321,7 @@ function receiptReview(trip, res) {
     h += '</div>';
   }
   if (same.length) h += '<div class="rc-note">' + icon('check') + ' ' + same.length + (same.length === 1 ? ' purchase already matches.' : ' purchases already match.') + '</div>';
-  if (missing.length) h += '<div class="lb">Not found on the receipt</div><div class="rc-plain">' + missing.map(r => esc(logName(r)) + ' · ' + eur(r.price)).join('<br>') + '</div>';
+  if (missing.length) h += '<div class="lb">Not found on the receipt</div><div class="rc-plain">' + missing.map(r => esc(logName(r)) + ' · ' + priceText(r)).join('<br>') + '</div>';
   if (extra.length) h += '<div class="lb">On the receipt, not in the app</div><div class="rc-plain">' + extra.map(e => esc(e.receipt_line) + ' · ' + eur(Number(e.paid) || 0)).join('<br>') + '</div>';
   h += '<div class="rc-totals">';
   if (res.receipt_total != null) h += 'Receipt total <b>' + eur(Number(res.receipt_total)) + '</b><br>';
@@ -1315,7 +1336,7 @@ function receiptReview(trip, res) {
     const n = boxes.filter(b => b.checked).length;
     ok.textContent = n ? 'Apply ' + n : 'Apply';
     ok.disabled = !n;
-    const after = appTotal + boxes.reduce((a, b) => a + (b.checked ? changes[+b.dataset.i].paid - changes[+b.dataset.i].r.price : 0), 0);
+    const after = appTotal + boxes.reduce((a, b) => a + (b.checked ? changes[+b.dataset.i].paid - paidOf(changes[+b.dataset.i].r) : 0), 0);
     const t = ov.querySelector('.rc-after');
     if (t) t.textContent = eur(after);
   };
@@ -1343,7 +1364,7 @@ function receiptReview(trip, res) {
 function deletePurchasePopup(id) {
   const r = logById(id);
   if (!r) return;
-  const ov = openPopup('<div class="pop-title">Delete this purchase?</div><div class="pop-text">' + esc(logName(r)) + ' · ' + amountLabel(r.count, r.size, r.unit) + ' · ' + eur(r.price) + '<br>' + esc(storeName(r.store)) + ' · ' + shortDate(r.date) + '<br>It\'s removed from History completely.</div><div class="btns"><button class="btn cancel">Cancel</button><button class="btn danger ok">Delete</button></div>');
+  const ov = openPopup('<div class="pop-title">Delete this purchase?</div><div class="pop-text">' + esc(logName(r)) + ' · ' + amountLabel(r.count, r.size, r.unit) + ' · ' + priceText(r) + '<br>' + esc(storeName(r.store)) + ' · ' + shortDate(r.date) + '<br>It\'s removed from History completely.</div><div class="btns"><button class="btn cancel">Cancel</button><button class="btn danger ok">Delete</button></div>');
   ov.querySelector('.cancel').onclick = closeTop;
   ov.querySelector('.ok').onclick = () => {
     const before = snapshot();

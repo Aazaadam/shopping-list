@@ -311,6 +311,9 @@ input.field[type="date"] { appearance: none; -webkit-appearance: none; text-alig
 .store-bar.dim, .lg.dim { opacity: 0.35; }
 .lg.on .n { font-weight: 600; }
 .sw > .hr.on { background: var(--bg2); }
+/* A purchase saved without a price */
+.sw > .hr.noprice { background: color-mix(in srgb, var(--s4) 16%, var(--bg)); box-shadow: inset 3px 0 0 var(--s4); padding-left: 10px; padding-right: 8px; }
+.hr .np { font-size: 11px; font-weight: 600; color: var(--s4); text-transform: uppercase; letter-spacing: 0.03em; }
 
 /* Keyboard open (iPhone): no home-indicator padding or empty error line under the search bar */
 body.kb-open .bottom-bar { padding-bottom: 6px; }

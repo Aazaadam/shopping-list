@@ -205,7 +205,7 @@ function readReceipt(body) {
   if (!key) return { ok: false, error: 'no_key' };
   if (!body.image || !Array.isArray(body.purchases)) return { ok: false, error: 'bad request' };
   const list = body.purchases.map(p => p.id + ' | ' + p.name + ' | ' + p.count + ' | ' +
-    (p.size ? p.size + ' ' + p.unit : '-') + ' | ' + Number(p.price).toFixed(2)).join('\n');
+    (p.size ? p.size + ' ' + p.unit : '-') + ' | ' + (p.price == null ? 'no price yet' : Number(p.price).toFixed(2))).join('\n');
   const request = {
     model: model,
     max_tokens: 16000,
